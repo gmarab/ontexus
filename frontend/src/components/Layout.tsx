@@ -3,12 +3,18 @@ import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/authStore'
 import { useRuntimeDelegationStore } from '@/stores/runtimeDelegationStore'
 import { authApi } from '@/api/auth'
-import { useUIStore } from '@/stores/uiStore'
+import { useUIStore, type Lang } from '@/stores/uiStore'
 import { useTranslation } from 'react-i18next'
 import {
   LayoutDashboard, Network, Cpu, Settings, LogOut,
   Database, ChevronLeft, ChevronRight, GitBranch, Table2, Bot,
 } from 'lucide-react'
+
+const LANGUAGES: { code: Lang; label: string }[] = [
+  { code: 'it', label: 'IT' },
+  { code: 'en', label: 'EN' },
+  { code: 'zh', label: '中文' },
+]
 
 interface SubItem {
   to: string
@@ -120,13 +126,17 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
         {/* Language toggle */}
         {!collapsed && (
-          <div className="px-4 py-2 border-t">
-            <button
-              onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
-              className="text-xs text-gray-400 hover:text-black"
-            >
-              {lang === 'zh' ? 'EN' : '中文'}
-            </button>
+          <div className="px-4 py-2 border-t flex gap-3">
+            {LANGUAGES.map(({ code, label }) => (
+              <button
+                key={code}
+                onClick={() => setLang(code)}
+                aria-pressed={lang === code}
+                className={`text-xs hover:text-black ${lang === code ? 'text-black font-medium' : 'text-gray-400'}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         )}
 

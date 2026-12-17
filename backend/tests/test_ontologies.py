@@ -1,3 +1,6 @@
+import pytest
+
+
 def test_delete_ontology_cleans_up_neo4j_and_chroma(client, auth_headers, monkeypatch):
     """Deleting an ontology must also remove its Neo4j nodes/relations and its
     Chroma vector collection — those stores have no other owner once the
@@ -44,6 +47,25 @@ def test_delete_ontology_survives_neo4j_and_chroma_failure(client, auth_headers,
     oid = r.json()["data"]["id"]
     r2 = client.delete(f"/api/v1/ontologies/{oid}", headers=auth_headers)
     assert r2.status_code == 204
+
+
+@pytest.mark.parametrize("role", ["admin", "editor"])
+def test_create_ontology_grants_creator_its_data(client, db, admin_user, editor_user, role):
+    """The creator must be able to read the new ontology's data, otherwise
+    binding it to an Agent is rejected with AGENTS_TOOLS_VALIDATION_FAILED."""
+    from app.services.agent.policy import role_data_capability_ceiling
+    from app.services.data_access import has_data_capability
+
+    creator, other = (admin_user, editor_user) if role == "admin" else (editor_user, admin_user)
+    token = client.post("/api/v1/auth/login",
+                        json={"username": role, "password": f"{role}123"}).json()["data"]["access_token"]
+    r = client.post("/api/v1/ontologies", json={"name": "DataGrantTest", "domain": "财务"},
+                    headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 201
+    oid = r.json()["data"]["id"]
+    for capability in role_data_capability_ceiling(role):
+        assert has_data_capability(db, user_id=creator.id, ontology_id=oid, capability=capability)
+        assert not has_data_capability(db, user_id=other.id, ontology_id=oid, capability=capability)
 
 
 def test_create_ontology(client, auth_headers):

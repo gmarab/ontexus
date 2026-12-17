@@ -32,7 +32,7 @@ const DOMAINS = [
     name:    '财务',
     domain:  '财务',
     desc:    '财务本体：资产负债、收入费用、现金流、采购订单、仓库库存多源数据',
-    prompt:  '财务本体提取',
+    prompt:  'Finance Ontology Extraction',
     files: [
       'finance_report.md',
       'purchase_orders.csv',
@@ -43,7 +43,7 @@ const DOMAINS = [
     name:    '医疗',
     domain:  '医疗',
     desc:    '医疗本体：疾病、药物、症状、治疗方案、诊疗流程',
-    prompt:  '医疗本体提取',
+    prompt:  'Healthcare Ontology Extraction',
     files: [
       'medical_ontology.md',
     ],
@@ -52,7 +52,7 @@ const DOMAINS = [
     name:    '营销',
     domain:  '其他',
     desc:    '营销本体：客户分层、渠道矩阵、产品定价、销售漏斗、竞品分析',
-    prompt:  '通用本体提取',
+    prompt:  'General Ontology Extraction',
     files: [
       'marketing_strategy.md',
     ],
@@ -61,7 +61,7 @@ const DOMAINS = [
     name:    'HR',
     domain:  '其他',
     desc:    'HR本体：组织架构、招聘体系、薪酬绩效、培训发展、员工关系',
-    prompt:  '通用本体提取',
+    prompt:  'General Ontology Extraction',
     files: [
       'hr_talent.md',
       'supplier_list.csv',   // 借用作人员清单参照

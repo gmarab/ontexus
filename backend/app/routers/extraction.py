@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 import logging
 from app.deps import get_db, get_current_user, require_editor
+from app.i18n import tr
 from app.models.user import User
 from app.services.publication.extraction_model_port import default_extraction_model_port
 from app.models.extraction_task import ExtractionTask
@@ -34,7 +35,7 @@ def start_extraction(ontology_id: str, body: ExtractionRequest, db: Session = De
         files_query = files_query.filter(UploadedFile.id.in_(body.file_ids))
     files = files_query.all()
     if not files:
-        raise HTTPException(422, "请先上传文件")
+        raise HTTPException(422, tr("file.none_uploaded"))
     _, convert_error = combine_converted_files(files)
     if convert_error:
         raise HTTPException(422, convert_error)

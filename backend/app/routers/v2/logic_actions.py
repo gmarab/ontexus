@@ -8,6 +8,8 @@ from typing import Optional
 from datetime import datetime, timezone
 from app.database import SessionLocal
 from app.deps import get_current_user, require_editor
+from app.i18n import tr_content, variants
+from app.services.generated_names import generated_name
 from app.services.publication.working_copy import OntologyWorkingCopyService
 from app.models.user import User
 from app.models.v2.logic import OntologyLogicRule, OntologyStateMachine
@@ -250,22 +252,28 @@ def discover_logic_rules(ontology_id: str, db: Session = Depends(get_db), curren
             created.append(name)
     # PRD ④: 额外发现 Quality/Validation/State/Security/Automation 规则
     quality_rules = [
-        ("Validation: 数据完整性检查", "validation", "完整性: 检查必填字段和 null 率", 0.8),
-        ("Quality: 数据质量监控", "validation", "质量: 监控重复率和异常值", 0.75),
-        ("Business: 业务规则推导", "business", "业务: 基于领域知识的业务规则", 0.7),
-        ("Inference: 图推导关系", "inference", "推导: 基于实体关系推导隐含关联", 0.7),
-        ("State: 状态流转规则", "state", "状态: 数据状态流转和审核流程", 0.75),
-        ("Security: 访问控制", "security", "安全: 基于角色限制读写权限", 0.85),
-        ("Automation: 自动同步触发", "automation", "自动化: Curated 审批通过后触发增量更新", 0.9),
+        ("validation", "validation", 0.8),
+        ("quality", "validation", 0.75),
+        ("business", "business", 0.7),
+        ("inference", "inference", 0.7),
+        ("state", "state", 0.75),
+        ("security", "security", 0.85),
+        ("automation", "automation", 0.9),
     ]
     function_type_by_qtype = {
         "validation": "derived_property", "business": "derived_property", "state": "derived_property",
         "inference": "complex_edit", "security": "complex_edit", "automation": "complex_edit",
     }
-    for qname, qtype, qdesc, qconf in quality_rules:
-        if not db.query(LogicRuleV1).filter(
+    for qkey, qtype, qconf in quality_rules:
+        qname = generated_name(db, ontology_id, f"rule.discover.{qkey}.name")
+        qdesc = tr_content(f"rule.discover.{qkey}.desc")
+        existing = db.query(LogicRuleV1).filter(
             LogicRuleV1.ontology_id == ontology_id, LogicRuleV1.name_cn == qname,
-        ).first():
+        ).first()
+        if existing:
+            if existing.description in variants(f"rule.discover.{qkey}.desc"):
+                existing.description = qdesc
+        else:
             db.add(LogicRuleV1(
                 id=str(uuid.uuid4()), ontology_id=ontology_id,
                 name_cn=qname, name_en=qname.replace(": ", "_"),
@@ -431,7 +439,7 @@ def discover_actions(ontology_id: str, db: Session = Depends(get_db), current_us
         ).first():
             db.add(OntologyActionType(
                 ontology_id=ontology_id, name=name, action_category="crud",
-                description=f"创建 {m.entity_class} 实体",
+                description=tr_content("action.discover.create.desc", entity=m.entity_class),
                 target_entity_type=m.entity_class,
                 parameters=[{"name": "data", "type": "object", "required": True}],
                 effects=[{"action": "create_node", "entity_type": m.entity_class}],
@@ -442,22 +450,22 @@ def discover_actions(ontology_id: str, db: Session = Depends(get_db), current_us
                 db.add(ActionV1(
                     id=str(uuid.uuid4()), ontology_id=ontology_id,
                     name_cn=name, name_en=name,
-                    description=f"创建 {m.entity_class}", confidence=0.85,
+                    description=tr_content("action.discover.create.desc", entity=m.entity_class), confidence=0.85,
                     enabled=True, status="draft",
                     linked_entities=[m.entity_class],
                 ))
             created.append(name)
     # PRD ⑤: Review/Repair 动作类型
-    for aname, acat, adesc, aconf in [
-        ("Link: 关系维护", "link", "维护实体间的关系链接", 0.8),
-        ("State: 状态流转", "state_transition", "执行实体状态迁移操作", 0.8),
-        ("Review: 人工审核确认", "review", "对 pending_review 数据进行人工审核", 0.85),
-        ("Repair: 数据质量修复", "repair", "修复质量报告中标记的异常数据", 0.75),
-        ("Writeback: 外部写回", "writeback", "将审核通过的数据写回外部系统", 0.7),
-    ]:
-        if not db.query(ActionV1).filter(
+    for akey, aconf in [("link", 0.8), ("state", 0.8), ("review", 0.85), ("repair", 0.75), ("writeback", 0.7)]:
+        aname = generated_name(db, ontology_id, f"action.discover.{akey}.name")
+        adesc = tr_content(f"action.discover.{akey}.desc")
+        existing = db.query(ActionV1).filter(
             ActionV1.ontology_id == ontology_id, ActionV1.name_cn == aname,
-        ).first():
+        ).first()
+        if existing:
+            if existing.description in variants(f"action.discover.{akey}.desc"):
+                existing.description = adesc
+        else:
             db.add(ActionV1(
                 id=str(uuid.uuid4()), ontology_id=ontology_id,
                 name_cn=aname, name_en=aname.replace(": ","_"),

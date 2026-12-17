@@ -20,6 +20,15 @@ describe('OntologyToolSelector', () => {
     expect(onBind).toHaveBeenCalledWith('o-1')
   })
 
+  it.each([[false, true], [true, false]])('warns only about an unpublished bound ontology (published=%s)', (published, warned) => {
+    const binding: OntologyBinding = {
+      ontology_id: 'o-1', capabilities: [], allowlists: {}, selected_tools: [], enabled_categories: [],
+    }
+    render(<OntologyToolSelector ontologies={[{ ...ONTOLOGIES[0]!, published }]} bindings={[binding]} toolsByOntology={{}} canEdit
+      onBind={vi.fn()} onUnbind={vi.fn()} onToggleCategory={vi.fn()} onToggleTool={vi.fn()} onSetToolCatalogLimit={vi.fn()} onSetEntitySearchDepth={vi.fn()} />)
+    expect(screen.queryByRole('alert') !== null).toBe(warned)
+  })
+
   it('renders a bound ontology panel and toggles a category', async () => {
     const onToggleCategory = vi.fn()
     const binding: OntologyBinding = {

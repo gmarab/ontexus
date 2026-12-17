@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 from sqlalchemy.orm import Session
+from app.i18n import tr
 from app.models.v2.curated import CuratedDataset
 
 
@@ -71,7 +72,7 @@ class QualityService:
                 row_count=0, column_count=0,
                 completeness_score=1.0, uniqueness_score=1.0,
                 validity_score=1.0, overall_score=1.0,
-                columns=[], duplicate_count=0, issues=["数据集为空"],
+                columns=[], duplicate_count=0, issues=[tr("quality.empty_dataset")],
             )
 
         row_count = len(data)
@@ -107,7 +108,7 @@ class QualityService:
             ))
 
             if null_pct > 50:
-                issues.append(f"列 '{col}' 空值率过高：{null_pct:.1f}%")
+                issues.append(tr("quality.high_null_rate", column=col, percent=f"{null_pct:.1f}"))
 
         # ── 完整性分数（非空率均值） ────────────────────────────────
         avg_null_rate = sum(null_rates) / len(null_rates) if null_rates else 0
@@ -125,7 +126,7 @@ class QualityService:
         uniqueness_score = 1.0 - duplicate_count / row_count
 
         if duplicate_count > 0:
-            issues.append(f"发现 {duplicate_count} 行重复数据")
+            issues.append(tr("quality.duplicate_rows", count=duplicate_count))
 
         # ── 有效性分数（类型一致性：非 mixed 列占比） ────────────────
         mixed_cols = sum(1 for cq in col_qualities if cq.inferred_type == "mixed")

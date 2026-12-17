@@ -6,6 +6,7 @@ import { modelApi } from '@/api/ontologies'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import type { ModelConfig } from '@/types/ontology'
 import { Trash2, TestTube2, Plus, Pencil, X, Loader2 } from 'lucide-react'
+import { valueLabel } from '@/utils/valueLabels'
 
 const CONFIG_TYPES = [
   { value: 'llm', labelKey: 'model.config_type_llm' },
@@ -193,7 +194,7 @@ export default function ModelsPage() {
                   {((m.options?.usage_tags as string[]) || []).length > 0 && (
                     <div className="flex gap-1 flex-wrap mt-1">
                       {((m.options?.usage_tags as string[]) || []).map((tag: string) => (
-                        <span key={tag} className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{tag}</span>
+                        <span key={tag} className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{valueLabel(t, tag)}</span>
                       ))}
                     </div>
                   )}
@@ -264,7 +265,7 @@ export default function ModelsPage() {
                   {USAGE_TAGS.map(tag => {
                     const sel = editTags.includes(tag)
                     return <button key={tag} type="button" onClick={() => setEditTags(prev => sel ? prev.filter(tg => tg !== tag) : [...prev, tag])}
-                      className={`text-xs px-3 py-1.5 rounded-full border ${sel ? 'bg-black text-white border-black' : 'border-gray-200 text-gray-600'}`}>{tag}</button>
+                      className={`text-xs px-3 py-1.5 rounded-full border ${sel ? 'bg-black text-white border-black' : 'border-gray-200 text-gray-600'}`}>{valueLabel(t, tag)}</button>
                   })}
                 </div></div>
               <div className="flex justify-end gap-3 pt-2">
@@ -345,7 +346,7 @@ function ModelFormModal({
             <div className="flex flex-wrap gap-2">{[...USAGE_TAGS].map(tag => {
               const sel = formTags.includes(tag)
               return <button key={tag} type="button" onClick={() => setFormTags((prev: string[]) => sel ? prev.filter((tg: string) => tg !== tag) : [...prev, tag])}
-                className={`text-xs px-3 py-1.5 rounded-full border ${sel ? 'bg-black text-white border-black' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{tag}</button>
+                className={`text-xs px-3 py-1.5 rounded-full border ${sel ? 'bg-black text-white border-black' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>{valueLabel(t, tag)}</button>
             })}</div></div>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg text-sm">{t('common.cancel')}</button>

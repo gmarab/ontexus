@@ -4,6 +4,8 @@ export interface PublishedOntology {
   id: string
   name: string
   status: string
+  /** False until the first release: an Agent bound to it cannot read anything. */
+  published?: boolean
 }
 
 export interface ToolDescriptor {

@@ -28,14 +28,14 @@ def agent_catalog_ontologies(session: Session, user_id: str, agent_capabilities:
     if "discover" not in ceiling_intersection(agent_capabilities, None) and "discover" not in agent_capabilities:
         return []
     rows = session.execute(text(
-        "SELECT o.id, o.name, o.status "
+        "SELECT o.id, o.name, o.status, o.latest_published_release_id IS NOT NULL AS published "
         "FROM ontology_projects o "
         "JOIN ontology_project_access_grants g ON g.ontology_id = o.id "
         "WHERE g.user_id = :uid AND g.status = 'active' "
         "AND (g.capabilities::text LIKE '%\"discover\"%' AND g.capabilities::text LIKE '%\"read\"%') "
         "ORDER BY o.name"
     ), {"uid": user_id}).mappings().all()
-    return [dict(row) for row in rows]
+    return [{**row, "published": bool(row["published"])} for row in rows]
 
 
 def agent_catalog_models(session: Session, agent_capabilities: frozenset[str]) -> list[dict]:

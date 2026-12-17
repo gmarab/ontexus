@@ -33,10 +33,10 @@ def test_extraction_discipline_red_contract():
     source = (BACKEND_DIR / "app" / "services" / "llm_service.py").read_text()
     for symbol in ("normalize_extracted_ontology", "VAGUE_RELATION_TYPES"):
         assert symbol in source, f"llm_service.py missing {symbol}"
-    assert "禁止使用" in source  # prompt bans vague relation types
-    assert "同一概念" in source   # prompt bans duplicate surface forms
+    assert "never use vague types" in source  # prompt bans vague relation types
+    assert "never create duplicates for synonyms" in source  # prompt bans duplicate surface forms
     router = (BACKEND_DIR / "app" / "routers" / "prompts.py").read_text()
-    assert "禁止为同义写法建重复实体" in router
+    assert "never create duplicate entities for synonyms" in router
 
 
 def test_normalization_dedups_and_drops_junk_over_test_data_document():
@@ -249,7 +249,7 @@ def test_resolve_entities_anchors_canonical_to_existing_entity():
     original = llm_service._call_llm
 
     def fake_call(provider, api_key, api_base, model, messages):
-        assert "[已存在]" in messages[1]["content"]
+        assert "[EXISTING]" in messages[1]["content"]
         return '{"clusters": [{"canonical": "客户方", "aliases": ["客户方", "客户"]}]}'
 
     llm_service._call_llm = fake_call

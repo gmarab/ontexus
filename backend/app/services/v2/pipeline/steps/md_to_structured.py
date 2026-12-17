@@ -4,6 +4,7 @@ import json
 import re
 import logging
 from app.services.v2.pipeline.base import PipelineStep, PipelineContext
+from app.services.output_language import output_language_rule
 
 logger = logging.getLogger(__name__)
 
@@ -53,25 +54,26 @@ class MarkdownToStructuredStep(PipelineStep):
     output: 增加结构化字段 + extraction_method 字段
     """
 
-    EXTRACT_PROMPT = """请从以下文档中提取下列字段。只返回 JSON。
+    EXTRACT_PROMPT = """Extract the fields below from the document. Return JSON only.
+Copy the values in the language of the document; do not translate them.
 
-字段列表:
+Fields:
 {schema}
 
-文档:
+Document:
 {text}
 
-输出格式 (仅 JSON, 不要解释):
+Output format (JSON only, no explanation):
 {{"field1": "value1", "field2": "value2"}}"""
 
-    AUTO_SCHEMA_PROMPT = """请分析以下文档, 提取对该文档类型最有用的结构化记录。
-每条记录应对应文档中的一行、一条规则、一个章节、一个条目或一个事件。
-字段名用英文 snake_case, 值只包含文档中实际存在的内容。
+    AUTO_SCHEMA_PROMPT = """Analyze the document below and extract the structured records that are most useful for this type of document.
+Each record should correspond to a row, a rule, a section, an item or an event in the document.
+Field names are in English snake_case. Values only contain what is actually in the document, in its original language; do not translate them.
 
-文档:
+Document:
 {text}
 
-输出格式 (仅 JSON, 不要解释):
+Output format (JSON only, no explanation):
 {{"records": [{{"record_id": "stable_id", "row_type": "table_row|rule|section|item", "field1": "extracted_value1"}}]}}"""
 
     def run(self, ctx: PipelineContext, data: list[dict]) -> list[dict]:
@@ -423,22 +425,24 @@ class MarkdownToStructuredStep(PipelineStep):
 
     # ── LLM 语义增强（方案三）────────────────────────────────────────────────
 
-    ENRICH_PROMPT = """你是语义分析专家。以下是从文档中规则提取的结构化记录列表。
-请为每条记录补充语义字段，不要修改或删除已有字段的值。
+    ENRICH_PROMPT = """You are a semantic analysis expert. Below is a list of structured records extracted from documents by rules.
+Add the semantic fields to each record; do not change or remove the values of existing fields.
 
-需补充的字段：
+Fields to add:
 {fields_desc}
 
-记录列表（JSON）：
+Records (JSON):
 {records_json}
 
-返回相同数量的记录，每条记录包含原有字段和新补充的字段。
-格式（仅JSON，不要其他文字）：{{"records": [...]}}"""
+{language_rule}
+
+Return the same number of records, each with its original fields plus the added ones.
+Format (JSON only, no other text): {{"records": [...]}}"""
 
     _DEFAULT_ENRICH_FIELDS = {
-        "summary": "该记录的核心信息摘要（中文，30字以内）",
-        "entity_type": "最贴近的实体类型（KPI指标/业务规则/状态描述/流程步骤/数据记录/其他，单选）",
-        "importance": "重要程度（high/medium/low，单选）",
+        "summary": "summary of the key information of the record (at most 20 words)",
+        "entity_type": "closest entity type (exactly one of: KPI / Business rule / Status / Process step / Data record / Other)",
+        "importance": "importance (exactly one of: high / medium / low)",
     }
 
     def _llm_enrich_rows(self, rows: list[dict], model_config, spec: dict) -> list[dict]:
@@ -463,9 +467,10 @@ class MarkdownToStructuredStep(PipelineStep):
             ]
             try:
                 raw = _call_with_model(model_config, [
-                    {"role": "system", "content": "你是结构化语义分析专家，输出JSON。"},
+                    {"role": "system", "content": "You are a structured semantic analysis expert. Output JSON."},
                     {"role": "user", "content": self.ENRICH_PROMPT.format(
                         fields_desc=fields_desc,
+                        language_rule=output_language_rule("records"),
                         records_json=json.dumps(slim_batch, ensure_ascii=False),
                     )},
                 ])

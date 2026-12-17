@@ -14,12 +14,14 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.models.ontology_data_grant import OntologyDataGrant
 from app.services.agent.policy import (
     DATA_CAPABILITIES,
     PolicyDslInvalid,
     compile_row_policy,
     role_data_capability_ceiling,
 )
+from app.services.governance_audit import enqueue_audit
 
 
 class DataGrantError(Exception):
@@ -117,6 +119,37 @@ def create_data_grant(
     db.commit()
     return {"id": grant_id, "ontology_id": ontology_id, "user_id": user_id,
             "capabilities": capped, "revision": 1, "status": "active"}
+
+
+def creator_data_grant(db: Session, ontology_id: str, user) -> OntologyDataGrant:
+    """Data grant for the creator of a new Ontology, capped by their role.
+
+    Without it the creator can design and publish the Ontology but cannot read
+    its instances or bind it to an Agent.  Only flushes: the caller commits it
+    together with the Ontology row.
+    """
+    grant = OntologyDataGrant(
+        id=_new_id(),
+        ontology_id=ontology_id,
+        user_id=user.id,
+        capabilities=sorted(role_data_capability_ceiling(user.role)),
+        revision=1,
+        status="active",
+        created_by=user.id,
+    )
+    db.add(grant)
+    db.flush()
+    enqueue_audit(
+        db.connection(),
+        security_domain_id=user.security_domain_id,
+        correlation_id=f"data-grant:{grant.id}:create",
+        operation="ontology.data-grant.creator",
+        decision="allow",
+        outcome="succeeded",
+        actor_user_id=user.id,
+        retention_class="standard",
+    )
+    return grant
 
 
 def _current_revision(db: Session, grant_id: str) -> dict | None:

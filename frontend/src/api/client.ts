@@ -1,4 +1,5 @@
 import axios, { type AxiosRequestConfig } from 'axios'
+import i18n from 'i18next'
 import { useAuthStore } from '@/stores/authStore'
 import { useRuntimeDelegationStore } from '@/stores/runtimeDelegationStore'
 
@@ -50,6 +51,8 @@ function createApiClient(baseURL: string, options?: { runtimeDelegation?: boolea
       ? useRuntimeDelegationStore.getState().token
       : useAuthStore.getState().token
     if (token) config.headers.Authorization = `Bearer ${token}`
+    // The backend writes its messages in the language chosen in the UI.
+    if (i18n.language) config.headers['Accept-Language'] = i18n.language
     return config
   })
   client.interceptors.response.use(

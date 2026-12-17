@@ -12,17 +12,15 @@ test.describe('Internationalization (i18n)', () => {
     await loginAsAdmin(page)
   })
 
-  test('default language is Chinese', async ({ page }) => {
+  test('Chinese locale shows the language switcher', async ({ page }) => {
     await page.goto('/overview')
-    // Language toggle should show "EN" when in Chinese mode
     await expect(page.locator('button:has-text("EN")')).toBeVisible()
   })
 
   test('language toggle switches to English', async ({ page }) => {
     await page.goto('/overview')
     await page.click('button:has-text("EN")')
-    // After toggle, button should show Chinese option
-    await expect(page.locator('button:has-text("中")')).toBeVisible()
+    await expect(page.locator('button:has-text("EN")')).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('English mode shows English nav labels', async ({ page }) => {
@@ -36,14 +34,14 @@ test.describe('Internationalization (i18n)', () => {
     await page.click('button:has-text("EN")')
     await page.reload()
     // Should still be in English
-    await expect(page.locator('button:has-text("中")')).toBeVisible()
+    await expect(page.locator('button:has-text("EN")')).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('switching back to Chinese works', async ({ page }) => {
     await page.goto('/overview')
     await page.click('button:has-text("EN")')
     await page.click('button:has-text("中")')
-    await expect(page.locator('button:has-text("EN")')).toBeVisible()
+    await expect(page.locator('button:has-text("中")')).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('login page has Chinese labels', async ({ page }) => {

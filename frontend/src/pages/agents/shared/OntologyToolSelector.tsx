@@ -57,7 +57,9 @@ export default function OntologyToolSelector({
           >
             <option value="">{t('agent.tools.select_ontology', '选择要绑定的已发布本体…')}</option>
             {pickable.map(o => (
-              <option key={o.id} value={o.id}>{o.name} ({o.id})</option>
+              <option key={o.id} value={o.id}>
+                {o.name} ({o.id}){o.published === false ? ` — ${t('agent.tools.unpublished_option', '未发布')}` : ''}
+              </option>
             ))}
           </select>
           <span className="text-xs text-gray-400">{t('agent.tools.picker_note', '每个 Agent 仅能绑定一个已发布本体；绑定后默认启用全部工具类别，如需更换请先解绑')}</span>
@@ -84,6 +86,11 @@ export default function OntologyToolSelector({
                   {t('agent.tools.unbind', '解绑')}
                 </button>
               </div>
+              {ontology?.published === false && (
+                <p role="alert" className="border border-amber-300 bg-amber-50 rounded-lg p-3 text-sm text-amber-700">
+                  {t('agent.tools.unpublished_warning', '该本体尚未发布：在其页面发布之前，智能体无法读取其内容。')}
+                </p>
+              )}
               <p className="text-xs text-gray-500 mb-1 mt-2">{t('agent.tools.categories', '工具类别')}</p>
               <div className="flex flex-wrap gap-3 mb-2" data-testid={`category-toggles-${binding.ontology_id}`}>
                 {TOOL_CATEGORIES.map(cat => (

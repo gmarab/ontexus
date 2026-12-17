@@ -162,3 +162,57 @@ class TestBrokenSessionFallback:
             assert task.error
         finally:
             s.close()
+
+
+class TestExtractionUsesActiveCredential:
+    """Rotating an API key only updates `model_credentials`; extraction must
+    not keep sending the stale key from the legacy `api_key_encrypted` column."""
+
+    def _run(self, db, admin_user, patch_sessionlocal, monkeypatch, resolver):
+        task_id = _seed(db, admin_user)
+        patch_sessionlocal(_normal_session)
+        from app.services import llm_service, model_version
+        from app.services.model_callers import extraction as callers
+
+        seen = []
+
+        def fake_extract(text, prompt, config, model_name, *a, **k):
+            seen.append((config, model_name))
+            return _valid_result()
+
+        monkeypatch.setattr(model_version, "versioning_schema_present", lambda db: True)
+        monkeypatch.setattr(callers, "resolve_llm_caller", resolver)
+        monkeypatch.setattr(llm_service, "extract_ontology", fake_extract)
+        monkeypatch.setattr(llm_service, "resolve_entities", lambda *a, **k: {})
+        monkeypatch.setattr(llm_service, "infer_relations", lambda *a, **k: [])
+
+        # a successful run syncs to whatever Neo4j the environment points at
+        from app.tasks import extraction
+        monkeypatch.setattr(extraction, "_sync_neo4j", lambda *a, **k: None)
+        extraction.run_extraction(task_id)
+        return task_id, seen
+
+    def test_rotated_key_reaches_llm(self, db, admin_user, patch_sessionlocal, monkeypatch):
+        def resolver(db, model_id, *, model_name=None):
+            return {"provider": "compatible", "api_key": "rotated-key",
+                    "api_base": "https://example.test/v1", "model": model_name}
+
+        _, seen = self._run(db, admin_user, patch_sessionlocal, monkeypatch, resolver)
+        assert seen == [({"provider": "compatible", "api_key": "rotated-key",
+                          "api_base": "https://example.test/v1"}, "gpt-4o-mini")]
+
+    def test_unavailable_version_fails_task_without_llm_call(self, db, admin_user, patch_sessionlocal, monkeypatch):
+        from app.services.model_callers.extraction import ModelVersionUnavailableError
+
+        def resolver(db, model_id, *, model_name=None):
+            raise ModelVersionUnavailableError("MODEL_VERSION_UNAVAILABLE")
+
+        task_id, seen = self._run(db, admin_user, patch_sessionlocal, monkeypatch, resolver)
+        assert seen == []
+        s = TestSession()
+        try:
+            task = s.query(ExtractionTask).filter(ExtractionTask.id == task_id).first()
+            assert task.status == "failed"
+            assert task.error == "MODEL_VERSION_UNAVAILABLE"
+        finally:
+            s.close()

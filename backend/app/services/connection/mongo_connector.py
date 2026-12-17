@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 import logging
 from typing import Any
+from app.i18n import tr
 from app.services.connection.base import ConnectorBase
 from app.services.connection.base import DeltaPage, records_to_delta_page
 from app.schemas.refresh import SourceCursor
@@ -43,7 +44,7 @@ class MongoConnector(ConnectorBase):
                     db_name = self._config["uri"].split("/")[-1].split("?")[0] or "test"
                 self._db = self._client[db_name]
             except ImportError:
-                raise RuntimeError("pymongo 未安装, 请执行 pip install pymongo")
+                raise RuntimeError(tr("connection.missing_package", package="pymongo"))
         return self._db
 
     def test_connection(self) -> bool:

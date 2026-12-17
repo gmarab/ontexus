@@ -8,6 +8,7 @@ import {
   type ToolProvider, type ToolConnection, type ToolConnectionVersion, type SearchProvider,
 } from '@/api/toolConnections'
 import { skillsApi, type SkillVersion } from '@/api/skills'
+import { valueLabel } from '@/utils/valueLabels'
 import { Plus, Loader2, X } from 'lucide-react'
 
 interface ProviderFormValues {
@@ -140,7 +141,7 @@ function ProviderCard({ provider, expanded, onToggle }: { provider: ToolProvider
     <div className="bg-white border rounded-lg p-4" data-testid={`provider-card-${provider.id}`}>
       <button type="button" onClick={onToggle} className="w-full text-left text-sm flex items-center justify-between">
         <span>
-          <span className="font-semibold">{provider.name}</span>
+          <span className="font-semibold">{valueLabel(t, provider.name)}</span>
           <span className="ml-2 text-xs text-gray-500">{provider.kind} · {provider.status}</span>
         </span>
       </button>

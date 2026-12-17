@@ -1,6 +1,6 @@
 /**
  * 提取质量验证测试：
- * 验证使用"供应链本体提取" prompt + DeepSeek 提取后，
+ * 验证使用"Supply Chain Ontology Extraction" prompt + DeepSeek 提取后，
  * 实体有属性(properties)，逻辑规则有关联实体，动作有关联实体和关联逻辑规则。
  */
 import { chromium } from 'playwright';
@@ -95,14 +95,14 @@ async function apiGet(path, token) {
   const selects = page.locator('select');
   const sCount = await selects.count();
 
-  // 选供应链本体提取 prompt
+  // 选Supply Chain Ontology Extraction prompt
   const promptOpts = await selects.nth(0).locator('option').allTextContents();
-  const supplyOpt = promptOpts.find(t => t.includes('供应链本体提取'));
+  const supplyOpt = promptOpts.find(t => t.includes('Supply Chain Ontology Extraction'));
   if (supplyOpt) {
     await selects.nth(0).selectOption({ label: supplyOpt });
     console.log('  ✓ 选择 Prompt:', supplyOpt.trim());
   } else {
-    console.log('  ⚠️ 未找到"供应链本体提取"，可用:', promptOpts.slice(0,5));
+    console.log('  ⚠️ 未找到"Supply Chain Ontology Extraction"，可用:', promptOpts.slice(0,5));
   }
   await sleep(400);
 

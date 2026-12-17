@@ -23,6 +23,16 @@ class Settings(BaseSettings):
     max_upload_mb: int = 200
     allowed_upload_extensions: str = "csv,xlsx,xls,json,xml,pdf,docx,doc,pptx,ppt,md,txt"
 
+    # Language of the text LLMs generate while building ontologies (names,
+    # descriptions, rules). "auto" follows the source content; any language
+    # name (e.g. "Italian") forces that language for every document.
+    llm_output_language: str = "auto"
+
+    # Language (it, en, zh) of the text the backend writes itself when there is
+    # no user interface to follow: background tasks, and names/descriptions
+    # saved in an ontology unless `llm_output_language` sets one of these.
+    default_language: str = "it"
+
     # v2 — Neo4j
     neo4j_uri: str = "bolt://localhost:7687"
     neo4j_user: str = "neo4j"

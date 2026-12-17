@@ -19,6 +19,7 @@ from typing import Optional
 
 from app.database import SessionLocal
 from app.deps import get_current_user, require_editor
+from app.i18n import tr
 from app.models.v2.connection import Connection
 from app.models.user import User
 from app.services.connection.config import (
@@ -332,6 +333,6 @@ def trigger_sync(connection_id: str, db: Session = Depends(get_db), current_user
         refresh_connection_task.delay(run.id)
     except Exception as e:
         return {"connection_id": connection_id, "run_id": run.id, "status": "sync_failed",
-                "error": f"任务派发失败 (Celery/Redis 不可用?): {e}"}
+                "error": tr("task.dispatch_failed", reason=e)}
 
     return {"connection_id": connection_id, "run_id": run.id, "status": "sync_triggered"}

@@ -6,16 +6,14 @@ import { ontologyApi, promptApi, modelApi } from '@/api/ontologies'
 import { CheckCircle, XCircle, Loader2, ChevronRight, AlertTriangle, AlertCircle, Info } from 'lucide-react'
 import type { OntologyDetail } from '@/types/ontology'
 import { loadRuleStates, getActiveConstraints } from '@/utils/extractionRules'
+import { valueLabel } from '@/utils/valueLabels'
+import { issueMessage, type ValidationIssue } from '@/utils/validationIssues'
 
 const SEVERITY_CONFIG = {
-  fatal:   { label: 'FATAL',   bg: 'bg-red-50',    border: 'border-red-200',   text: 'text-red-700',   icon: XCircle },
-  error:   { label: 'ERROR',   bg: 'bg-red-50',    border: 'border-red-200',   text: 'text-red-600',   icon: AlertCircle },
-  warning: { label: 'WARNING', bg: 'bg-amber-50',  border: 'border-amber-200', text: 'text-amber-700', icon: AlertTriangle },
-  info:    { label: 'INFO',    bg: 'bg-blue-50',   border: 'border-blue-200',  text: 'text-blue-700',  icon: Info },
-}
-
-interface ValidationIssue {
-  message: string
+  fatal:   { bg: 'bg-red-50',    border: 'border-red-200',   text: 'text-red-700',   icon: XCircle },
+  error:   { bg: 'bg-red-50',    border: 'border-red-200',   text: 'text-red-600',   icon: AlertCircle },
+  warning: { bg: 'bg-amber-50',  border: 'border-amber-200', text: 'text-amber-700', icon: AlertTriangle },
+  info:    { bg: 'bg-blue-50',   border: 'border-blue-200',  text: 'text-blue-700',  icon: Info },
 }
 
 interface ValidationReport {
@@ -79,12 +77,12 @@ function ValidationReportCard({ report }: { report: ValidationReport }) {
             const Icon = cfg.icon
             return (
               <div key={sev} className={`rounded-lg border ${cfg.border} ${cfg.bg} p-3`}>
-                <p className={`text-xs font-semibold ${cfg.text} mb-1.5`}>{cfg.label} · {t('extract.issues_count', { count: issues.length })}</p>
+                <p className={`text-xs font-semibold ${cfg.text} mb-1.5`}>{t(`extract.severity.${sev}`)} · {t('extract.issues_count', { count: issues.length })}</p>
                 <ul className="space-y-1">
                   {issues.map((issue, i) => (
                     <li key={i} className={`flex items-start gap-1.5 text-xs ${cfg.text}`}>
                       <Icon size={11} className="mt-0.5 flex-shrink-0" />
-                      <span>{issue.message}</span>
+                      <span>{issueMessage(t, issue)}</span>
                     </li>
                   ))}
                 </ul>
@@ -297,6 +295,7 @@ export default function InfoTab({ ontology }: { ontology: OntologyDetail }) {
   const activeConstraints = getActiveConstraints(loadRuleStates())
   const fileList = files
   const isExtracting = taskStatus && taskStatus.status !== 'completed' && taskStatus.status !== 'failed'
+  const fatalIssue = taskStatus?.validation_report?.by_severity?.fatal?.[0]
   const currentPct = taskStatus?.progress?.pct ?? 0
   const currentStage = taskStatus?.progress?.stage ?? ''
 
@@ -309,7 +308,7 @@ export default function InfoTab({ ontology }: { ontology: OntologyDetail }) {
         <h3 className="font-semibold mb-4">{t('ontology.tabs.info')}</h3>
         <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm">
           <div><dt className="text-xs text-gray-500 mb-0.5">{t('ontology.name')}</dt><dd className="font-medium">{ontology.name}</dd></div>
-          <div><dt className="text-xs text-gray-500 mb-0.5">{t('ontology.domain')}</dt><dd>{ontology.domain}</dd></div>
+          <div><dt className="text-xs text-gray-500 mb-0.5">{t('ontology.domain')}</dt><dd>{valueLabel(t, ontology.domain)}</dd></div>
           <div><dt className="text-xs text-gray-500 mb-0.5">{t('ontology.version')}</dt><dd className="font-mono">{ontology.version}</dd></div>
           <div><dt className="text-xs text-gray-500 mb-0.5">{t('ontology.status')}</dt><dd>{ontology.status}</dd></div>
           <div>
@@ -348,7 +347,7 @@ export default function InfoTab({ ontology }: { ontology: OntologyDetail }) {
               className="w-full border rounded-lg px-3 py-2 text-sm">
               <option value="">{t('extract.select_prompt')}</option>
               {(prompts || []).map(p => (
-                <option key={p.id} value={p.id}>{p.name}（{p.domain}）</option>
+                <option key={p.id} value={p.id}>{p.name} ({valueLabel(t, p.domain)})</option>
               ))}
             </select>
           </div>
@@ -402,7 +401,7 @@ export default function InfoTab({ ontology }: { ontology: OntologyDetail }) {
               <XCircle size={16} className="mt-0.5 flex-shrink-0" />
               <div>
                 <p className="text-sm font-medium">{t('extract.failed')}</p>
-                <p className="text-xs mt-0.5 text-red-500">{taskStatus.error}</p>
+                <p className="text-xs mt-0.5 text-red-500">{fatalIssue ? issueMessage(t, fatalIssue) : taskStatus.error}</p>
               </div>
             </div>
           ) : (

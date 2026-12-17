@@ -6,6 +6,7 @@ from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from typing import Optional
 from app.deps import get_db, get_current_user, require_admin, require_editor
+from app.i18n import tr
 from app.models.ontology import OntologyProject
 from app.models.entity import Entity
 from app.models.relation import Relation
@@ -17,6 +18,7 @@ from app.services.ontology_access import (
     discoverable_ontology_ids,
     require_project_grant,
 )
+from app.services.ontology_data_grant import creator_data_grant
 from app.services.publication.working_copy import OntologyWorkingCopyService
 import uuid
 
@@ -55,13 +57,15 @@ def list_ontologies(
 def create_ontology(body: OntologyCreate, db: Session = Depends(get_db), current_user: User = Depends(require_editor)):
     existing = db.query(OntologyProject).filter(OntologyProject.name.ilike(body.name)).first()
     if existing:
-        raise HTTPException(status_code=409, detail={"error": "DUPLICATE_NAME", "message": f"Ontology 名称「{body.name}」已存在", "existing_id": existing.id})
+        raise HTTPException(status_code=409, detail={"error": "DUPLICATE_NAME", "message": tr("ontology.duplicate_name", name=body.name), "existing_id": existing.id})
     project = OntologyProject(id=str(uuid.uuid4()), name=body.name, domain=body.domain,
                                description=body.description, build_mode=body.build_mode or "simple_llm",
                                created_by=current_user.id,
                                security_domain_id=current_user.security_domain_id)
     db.add(project); db.flush()
-    # atomically insert the exact creator grant (P1A-ACCESS contract)
+    # atomically insert the exact creator grants (P1A-ACCESS contract);
+    # creator_grant commits, so the data grant has to come first
+    creator_data_grant(db, project.id, current_user)
     creator_grant(db, project.id, current_user)
     db.refresh(project)
     return {"data": OntologyOut.model_validate(project).model_dump()}

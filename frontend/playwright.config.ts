@@ -14,6 +14,11 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   use: {
     baseURL: 'http://localhost:5173',
+    // Specs assert the Chinese copy; the app default is Italian.
+    storageState: {
+      cookies: [],
+      origins: [{ origin: 'http://localhost:5173', localStorage: [{ name: 'lang', value: 'zh' }] }],
+    },
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },

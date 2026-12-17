@@ -17,25 +17,25 @@ from app.models import (  # noqa: E402, F401
 # 文档中提到的具体命名对象放 instances，按 entity_type 挂到所属概念下。
 CONCEPT_INSTANCE_DIRECTIVE = """
 
-【概念与实例分离，务必遵守】
-entities 数组只填"概念/类型"实体（如"供应商""借款人""贷款产品"），每个概念在全文中只出现一次，
-不要为文档中提到的每个具体命名对象（如具体公司名、具体人名、具体订单号、具体条款标题）单独创建 entity。
-文档中提到的具体命名实例，放入新增的 instances 数组，通过 entity_type 字段关联到其所属概念的 name_cn：
-"instances": [{"entity_type": "所属概念的name_cn", "name_cn": "实例名称", "name_en": "可选", "properties": {"属性1": "值"}, "confidence": 0.9}]
-relations 只在概念之间建立（如 供应商 -[supply]-> 产品），不要在具体实例之间建立关系。
+[SEPARATE CONCEPTS FROM INSTANCES - mandatory]
+The entities array only holds "concept/type" entities (e.g. "Supplier", "Borrower", "Loan product"). Each concept appears only once for the whole text.
+Do not create an entity for each specific named object mentioned in the document (a company name, a person's name, an order number, the title of a clause).
+Put specific named objects in the additional instances array, linked through entity_type to the name_cn of the concept they belong to:
+"instances": [{"entity_type": "name_cn of the concept", "name_cn": "instance name", "name_en": "optional", "properties": {"property": "value"}, "confidence": 0.9}]
+entity_type must be the name_cn of an item in the entities array (e.g. "Supplier"), never the value of its type field (e.g. "Organization").
+relations only connect concepts (e.g. Supplier -[supply]-> Product), never specific instances.
 
-如果两个具体命名实例之间存在文档明确写出的因果/治疗/相互作用等关系（如"2型糖尿病 导致 糖尿病肾病""阿司匹林 与 华法林 相互作用"），
-放入新增的 instance_relations 数组，不要因为"relations 只在概念之间建立"而丢弃这类信息：
-"instance_relations": [{"source": "实例名称", "target": "实例名称", "type": "causes|interacts_with|治疗|等英文或语义明确的关系类型", "confidence": 0.9}]
-source/target 必须是 instances 数组里已出现的 name_cn，不要引用未提取的实例或概念实体本身。
+If the document explicitly states a causal, therapeutic, interaction or similar relation between two specific named instances (e.g. "type 2 diabetes causes diabetic nephropathy", "aspirin interacts with warfarin"),
+put it in the additional instance_relations array; do not drop it because "relations only connect concepts":
+"instance_relations": [{"source": "instance name", "target": "instance name", "type": "causes|treats|contraindicated_with|another specific English relation type", "confidence": 0.9}]
+source and target must be the name_cn of items in the instances array; do not reference instances you did not extract or the concepts themselves.
 
-属性的枚举值/分级/分档/阶段标签（如信用分层的"A层""B层""C层"、逾期阶段的"M0""M1""M2+"、
-融资轮次的"A轮融资""D轮融资"）不是独立的概念，也不是需要单独建 instance 的命名对象——它们是所属
-概念（如"信用分层""逾期阶段""融资"）某个属性的可选取值。不要为它们创建 entity，也不要创建
-instance；只需在所属概念的 properties 里以枚举值形式体现（如信用分层.properties.levels = ["A层","B层","C层"]）。
+Enumerated values, tiers, grades and stage labels of a property (e.g. "Tier A", "Tier B", "Tier C" of a credit tiering; the overdue stages "M0", "M1", "M2+"; the funding rounds "Series A", "Series D") are neither concepts nor named objects:
+they are possible values of a property of their concept (e.g. "Credit tiering", "Overdue stage", "Funding"). Do not create an entity or an instance for them;
+list them as enumerated values in the properties of the concept (e.g. properties.levels = ["Tier A", "Tier B", "Tier C"] on "Credit tiering").
 
-业务规则、政策、判断条件、定价/审批/校验类规则（如"促销定价规则""审批超时规则""授信额度校验"）
-不是实体，禁止作为 entity 或 instance 输出，必须放入 logic_rules 数组。"""
+Business rules, policies, conditions, and pricing, approval or validation rules (e.g. "promotional pricing rule", "approval timeout rule", "credit limit check")
+are not entities: never output them as entity or instance, always put them in the logic_rules array."""
 
 
 # ── Extraction results merge (方案A) ───────────────────────────────────────
@@ -354,6 +354,8 @@ def run_extraction(self, task_id: str):
     from app.models.ontology import OntologyProject
     from app.services.llm_service import extract_ontology, infer_relations
     from app.services.encryption_service import decrypt
+    from app.services.model_callers.extraction import resolve_llm_caller, ModelVersionUnavailableError
+    from app.services.model_version import versioning_schema_present
     import uuid
 
     db = SessionLocal()
@@ -390,11 +392,21 @@ def run_extraction(self, task_id: str):
         # _select_reasoning_model); falls back to model_name unchanged
         # otherwise, so this is a no-op unless a better candidate exists
         reasoning_model_name = _select_reasoning_model(model_name, model_cfg.models)
-        config_dict = {
-            "provider": model_cfg.provider,
-            "api_key":  decrypt(model_cfg.api_key_encrypted or ""),
-            "api_base": model_cfg.api_base,
-        }
+        if versioning_schema_present(db):
+            # Key edits only rotate `model_credentials`; the legacy
+            # `api_key_encrypted` column keeps the key from creation time, so
+            # pin the active version + credential like every other LLM caller.
+            try:
+                caller = resolve_llm_caller(db, model_cfg.id, model_name=model_name)
+            except ModelVersionUnavailableError as exc:
+                task.status = "failed"; task.error = str(exc); db.commit(); return
+            config_dict = {k: caller[k] for k in ("provider", "api_key", "api_base")}
+        else:
+            config_dict = {
+                "provider": model_cfg.provider,
+                "api_key":  decrypt(model_cfg.api_key_encrypted or ""),
+                "api_base": model_cfg.api_base,
+            }
         prompt_content = prompt.content + CONCEPT_INSTANCE_DIRECTIVE
         constraints = task.parameters.get("constraints", [])
         if constraints:
@@ -616,7 +628,7 @@ def run_extraction(self, task_id: str):
                 db.add(Entity(
                     id=concept_id, ontology_id=task.ontology_id,
                     name_cn=entity_type, type=entity_type,
-                    description=f"{entity_type} — 从实例数据自动创建的概念实体",
+                    description=entity_type,
                     properties={"is_concept": True, "source": "auto"}, confidence=0.7,
                 ))
                 entity_name_to_id[entity_type] = concept_id

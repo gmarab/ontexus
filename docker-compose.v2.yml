@@ -28,8 +28,8 @@ services:
   neo4j:
     image: neo4j:5.20-community
     ports:
-      - "7474:7474"
-      - "7687:7687"
+      - "7470:7474"
+      - "7680:7687"
     environment:
       NEO4J_AUTH: neo4j/ontexus123
     volumes: [neo4j_data:/data]
@@ -79,7 +79,7 @@ services:
 
   backend:
     build: ./backend
-    ports: ["8000:8000"]
+    ports: ["8010:8000"]
     env_file: .env
     # In-network clients use the container port, not the host's 8001 mapping.
     environment: &chroma-environment

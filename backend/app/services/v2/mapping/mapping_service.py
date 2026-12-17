@@ -5,7 +5,10 @@ import uuid as _uuid
 import json
 import re
 from sqlalchemy.orm import Session
+from app.i18n import tr_content, variants
 from app.models.v2.mapping import OntologyMapping
+from app.services.generated_names import generated_name
+from app.services.output_language import output_language_rule
 
 logger = logging.getLogger(__name__)
 
@@ -114,15 +117,18 @@ class MappingService:
                     id=concept_id, ontology_id=ontology_id,
                     name_cn=name_cn, name_en=ec,
                     type=ec, canonical_id=f"concept:{ec}",
-                    description=f"{name_cn} — Pipeline Mapping 自动创建的概念实体",
+                    description=tr_content("mapping.concept_desc", name=name_cn),
                     properties={"is_concept": True, "source": "build_all"},
                     confidence=1.0,
                 ))
                 concept_count += 1
                 pending_concepts.add(concept_id)
-            elif existing.name_cn and "(概念类型)" in existing.name_cn:
-                existing.name_cn = m.entity_class_cn or re.sub(
-                    r'(?<=[a-z0-9])(?=[A-Z])', ' ', ec).replace('_', ' ').title()
+            else:
+                if existing.name_cn and "(概念类型)" in existing.name_cn:
+                    existing.name_cn = m.entity_class_cn or re.sub(
+                        r'(?<=[a-z0-9])(?=[A-Z])', ' ', ec).replace('_', ' ').title()
+                if existing.description in variants("mapping.concept_desc", name=existing.name_cn):
+                    existing.description = tr_content("mapping.concept_desc", name=existing.name_cn)
             concept_by_mapping[m.id] = concept_id
         self._db.commit()
 
@@ -571,20 +577,23 @@ class MappingService:
         ))
         if not call_kwargs:
             return []
-        prompt = f"""领域：{domain or "通用"}
-实体：{src_profile['name_cn']}（字段：{_json.dumps(src_profile['fields'], ensure_ascii=False)}）
-候选关联实体：{_json.dumps(candidates, ensure_ascii=False)}
+        prompt = f"""Domain: {domain or "general"}
+Entity: {src_profile['name_cn']} (fields: {_json.dumps(src_profile['fields'], ensure_ascii=False)})
+Candidate related entities: {_json.dumps(candidates, ensure_ascii=False)}
 
-这个实体和源数据里没有存储外键指向其他实体，但领域上可能确实相关。
-判断它应该关联候选列表中的哪些实体（没有则返回空数组），每条给出：
-1. entity_class（必须是候选列表里的 entity_class 原值）
-2. relation_type（英文大写下划线，如 GOVERNS/TRIGGERS/APPLIES_TO）
-3. reason（一句话说明为什么相关）
-只在确实有清晰领域关系时才返回，不确定就不要猜。
-返回JSON：{{"relations":[{{"entity_class":"...","relation_type":"...","reason":"..."}}]}}，无则 {{"relations":[]}}。只返回JSON。"""
+The source data stores no foreign key from this entity to another one, but they may still be related in this domain.
+Decide which candidates it should be linked to (return an empty array if none) and for each give:
+1. entity_class (must be the exact entity_class value from the candidate list)
+2. relation_type (English upper case with underscores, e.g. GOVERNS/TRIGGERS/APPLIES_TO)
+3. reason (one sentence explaining why they are related)
+Return a relation only when the domain link is clear; do not guess when unsure.
+
+{output_language_rule("entity and field names (ignore the domain label)")}
+
+Return JSON: {{"relations":[{{"entity_class":"...","relation_type":"...","reason":"..."}}]}}, or {{"relations":[]}} if there are none. JSON only."""
         raw = llm_service._call_llm(
             **call_kwargs,
-            messages=[{"role": "system", "content": "你是数据建模专家，输出 JSON。"},
+            messages=[{"role": "system", "content": "You are a data modeling expert. Output JSON."},
                       {"role": "user", "content": prompt}],
         )
         data = _json.loads(raw) if isinstance(raw, str) else raw
@@ -1210,13 +1219,13 @@ class MappingService:
         e = expr or {}
         if logic_type == "validation":
             if e.get("missing_count") is not None:
-                return f"{e.get('column')} 必填（缺失 {e.get('missing_count')} 行）"
+                return tr_content("rule.completeness.formula", column=e.get("column"), missing=e["missing_count"])
             if e.get("properties"):
-                return f"{target or ''} 字段类型契约（{len(e['properties'])} 个属性）".strip()
+                return tr_content("rule.types.formula", entity=target or "", count=len(e["properties"])).strip()
             op = e.get("operator") or e.get("op")
             if op:
                 return f"{e.get('column') or e.get('field')} {op} {e.get('value')}"
-            return f"{target or ''} 数据质量校验".strip()
+            return tr_content("rule.quality.formula", entity=target or "").strip()
         if logic_type == "state":
             states = e.get("states") or []
             shown = ", ".join(str(x) for x in states[:6])
@@ -1275,8 +1284,8 @@ class MappingService:
             field_map = m.field_mapping or {}
             pk_col = meta.get("pk_col")
             ec_cn = cn_by_class.get(m.entity_class, m.entity_class)
-            mapping_name = f"映射规则: {ec_cn}"
-            desc = f"{ec_cn} 对象类型由 Curated Dataset 构建而成。"
+            mapping_name = generated_name(self._db, ontology_id, "rule.mapping.name", entity=ec_cn)
+            desc = tr_content("rule.mapping.desc", entity=ec_cn)
             expr = {
                 "curated_dataset_id": m.curated_dataset_id,
                 "primary_key": pk_col,
@@ -1298,8 +1307,9 @@ class MappingService:
                 values = [row.get(col) for row in meta.get("rows", [])]
                 missing = sum(1 for v in values if v in (None, ""))
                 if missing:
-                    name = f"完整性校验: {ec_cn}.{col}"
-                    description = f"校验 {ec_cn}.{col} 字段完整性；缺失行数: {missing}。"
+                    name = generated_name(self._db, ontology_id, "rule.completeness.name",
+                                          entity=ec_cn, column=col)
+                    description = tr_content("rule.completeness.desc", entity=ec_cn, column=col, missing=missing)
                     created_v2 += int(self._upsert_v2_logic(
                         ontology_id, name, "validation", description, m.entity_class,
                         {"column": col, "missing_count": missing, "row_count": len(values)},
@@ -1317,8 +1327,8 @@ class MappingService:
                 if isinstance(item, dict) and not item.get("hidden")
             ]
             if typed_properties:
-                name = f"字段类型契约: {ec_cn}"
-                description = f"{ec_cn} 的字段类型契约，根据 Curated Dataset 列推断得出。"
+                name = generated_name(self._db, ontology_id, "rule.types.name", entity=ec_cn)
+                description = tr_content("rule.types.desc", entity=ec_cn)
                 created_v2 += int(self._upsert_v2_logic(
                     ontology_id, name, "validation", description, m.entity_class,
                     {"properties": typed_properties, "primary_key": pk_col},
@@ -1337,8 +1347,9 @@ class MappingService:
             for col in state_cols:
                 states = sorted({str(row.get(col)) for row in meta.get("rows", []) if row.get(col) not in (None, "")})
                 if states:
-                    name = f"状态规则: {ec_cn}.{col}"
-                    description = f"在 {ec_cn}.{col} 上发现状态字段，取值: {', '.join(states[:8])}。"
+                    name = generated_name(self._db, ontology_id, "rule.state.name", entity=ec_cn, column=col)
+                    description = tr_content(
+                        "rule.state.desc", entity=ec_cn, column=col, states=", ".join(states[:8]))
                     created_v2 += int(self._upsert_v2_logic(
                         ontology_id, name, "state", description, m.entity_class,
                         {"state_property": col, "states": states}, "state_detection", "info",
@@ -1354,8 +1365,10 @@ class MappingService:
                 continue
             src_cn = cn_by_class.get(rel.get("src"), rel.get("src"))
             tgt_cn = cn_by_class.get(rel.get("tgt"), rel.get("tgt"))
-            name = f"关系推断规则: {src_cn} → {tgt_cn}（{rel.get('rel_type')}）"
-            description = f"从 {src_cn} 推断出到 {tgt_cn} 的 {rel.get('rel_type')} 关联关系。"
+            name = generated_name(self._db, ontology_id, "rule.relation.name",
+                                  source=src_cn, target=tgt_cn, type=rel.get("rel_type"))
+            description = tr_content(
+                "rule.relation.desc", source=src_cn, target=tgt_cn, type=rel.get("rel_type"))
             created_v2 += int(self._upsert_v2_logic(
                 ontology_id, name, "inference", description, rel.get("src"),
                 {"src": rel.get("src"), "tgt": rel.get("tgt"), "rel_type": rel.get("rel_type"),
@@ -1368,8 +1381,8 @@ class MappingService:
                     "src": src_cn, "tgt": tgt_cn, "rel_type": rel.get("rel_type")}),
             ))
 
-        automation_name = "自动化规则: 已批准的 Curated Dataset 触发映射同步"
-        automation_desc = "当 Curated Dataset 被批准后，增量本体映射可更新对象、关系、向量、逻辑规则与动作。"
+        automation_name = generated_name(self._db, ontology_id, "rule.automation.name")
+        automation_desc = tr_content("rule.automation.desc")
         created_v2 += int(self._upsert_v2_logic(
             ontology_id, automation_name, "automation", automation_desc, None,
             {"trigger": "curated_review.approved", "effect": "mapping_resync"},
@@ -1437,7 +1450,7 @@ class MappingService:
         function_name = name.lower().replace(" ", "_").replace(":", "").replace("-", "_")
         parameters = [{"name": "target", "type": "object_reference", "description": name}]
         rules = [{"operation": "Create Object", "target": category, "value": name}]
-        side_effects = [{"type": "Notification", "target": "system", "detail": f"{name} 已排队执行"}]
+        side_effects = [{"type": "Notification", "target": "system", "detail": tr_content("action.queued", name=name)}]
         if exists:
             exists.description = description
             exists.parameters = parameters
@@ -1473,12 +1486,12 @@ class MappingService:
         for m in mappings:
             meta = mapping_meta.get(m.id, {})
             ec_cn = cn_by_class.get(m.entity_class, m.entity_class)
-            for verb_cn, category, effect in (
-                ("创建", "crud", "create_object"),
-                ("更新", "crud", "update_object"),
+            for verb, category, effect in (
+                ("create", "crud", "create_object"),
+                ("update", "crud", "update_object"),
             ):
-                name = f"{verb_cn}{ec_cn}"
-                description = f"{verb_cn}{ec_cn}的对象记录。"
+                name = generated_name(self._db, ontology_id, f"action.{verb}.name", entity=ec_cn)
+                description = tr_content(f"action.{verb}.desc", entity=ec_cn)
                 created_v2 += int(self._upsert_v2_action(
                     ontology_id, name, category, description, m.entity_class,
                     [{"name": "data", "type": "object", "required": True}],
@@ -1500,8 +1513,8 @@ class MappingService:
             ]
             for item in state_props:
                 prop = item.get("property") or item.get("column")
-                name = f"变更{ec_cn}的{prop}"
-                description = f"变更{ec_cn}的状态字段 {prop}。"
+                name = generated_name(self._db, ontology_id, "action.state.name", entity=ec_cn, property=prop)
+                description = tr_content("action.state.desc", entity=ec_cn, property=prop)
                 created_v2 += int(self._upsert_v2_action(
                     ontology_id, name, "state_transition", description, m.entity_class,
                     [{"name": "target_id", "type": "object_ref", "required": True},
@@ -1519,8 +1532,8 @@ class MappingService:
             ]
             for item in timestamp_props[:3]:
                 prop = item.get("property") or item.get("column")
-                name = f"更新{ec_cn}的{prop}"
-                description = f"更新{ec_cn}的时间戳字段 {prop}。"
+                name = generated_name(self._db, ontology_id, "action.timestamp.name", entity=ec_cn, property=prop)
+                description = tr_content("action.timestamp.desc", entity=ec_cn, property=prop)
                 created_v2 += int(self._upsert_v2_action(
                     ontology_id, name, "crud", description, m.entity_class,
                     [{"name": "target_id", "type": "object_ref", "required": True},
@@ -1537,12 +1550,13 @@ class MappingService:
                 continue
             src_cn = cn_by_class.get(rel.get("src"), rel.get("src"))
             tgt_cn = cn_by_class.get(rel.get("tgt"), rel.get("tgt"))
-            for verb_cn, effect in (("关联", "merge_relationship"), ("取消关联", "delete_relationship")):
-                name = f"{verb_cn}{src_cn}与{tgt_cn}"
+            for verb, effect in (("link", "merge_relationship"), ("unlink", "delete_relationship")):
+                name = generated_name(self._db, ontology_id, f"action.{verb}.name", source=src_cn, target=tgt_cn)
                 if name in seen_rel_actions:
                     continue
                 seen_rel_actions.add(name)
-                description = f"{verb_cn} {src_cn} 与 {tgt_cn} 之间的 {rel.get('rel_type')} 关系。"
+                description = tr_content(
+                    f"action.{verb}.desc", source=src_cn, target=tgt_cn, type=rel.get("rel_type"))
                 created_v2 += int(self._upsert_v2_action(
                     ontology_id, name, "link", description, rel.get("src"),
                     [{"name": "source_id", "type": "object_ref", "required": True},
@@ -1553,11 +1567,9 @@ class MappingService:
                     ontology_id, name, "link", description, [rel.get("src"), rel.get("tgt")], [], 0.83,
                 ))
 
-        for name, category, desc in (
-            ("审核映射候选结果", "review", "审核并批准自动生成的映射、逻辑规则与动作候选。"),
-            ("修复数据质量问题", "repair", "修复缺失、重复或无效的映射对象属性。"),
-            ("同步已批准对象到外部系统", "writeback", "将已批准的对象变更写回外部系统。"),
-        ):
+        for category in ("review", "repair", "writeback"):
+            name = generated_name(self._db, ontology_id, f"action.{category}.name")
+            desc = tr_content(f"action.{category}.desc")
             created_v2 += int(self._upsert_v2_action(
                 ontology_id, name, category, desc, None,
                 [{"name": "target_id", "type": "string", "required": False}],
@@ -1620,7 +1632,7 @@ class MappingService:
                 action_name, action_desc = p.get("action_name"), p.get("action_desc", "")
                 if not p.get("name") or not action_name:
                     continue
-                rule_name = f"业务规则: {p['name']}"
+                rule_name = generated_name(self._db, ontology_id, "rule.business.name", name=p["name"])
                 expr = {"trigger": cond, "effect": action_name}
                 created_logic_v2 += int(self._upsert_v2_logic(
                     ontology_id, rule_name, "automation", cond_desc, m.entity_class, expr,
@@ -1659,24 +1671,26 @@ class MappingService:
         ))
         if not call_kwargs:
             return []
-        prompt = f"""领域：{domain or "通用"}
-实体：{entity_cn}
-字段：{_json.dumps(fields, ensure_ascii=False)}
-关联实体：{_json.dumps(related_cn, ensure_ascii=False)}
+        prompt = f"""Domain: {domain or "general"}
+Entity: {entity_cn}
+Fields: {_json.dumps(fields, ensure_ascii=False)}
+Related entities: {_json.dumps(related_cn, ensure_ascii=False)}
 
-基于领域知识，为这个实体提议 1~2 条真正的业务规则——不是数据格式/完整性校验，
-而是"合格率低于90%触发复审"「逾期超过30天触发催收」这类有业务后果的条件规则。
-没有把握的领域规则就不要编造，宁可返回空数组。每条给出：
-1. name：规则简称（中文，如"低合格率复审"）
-2. condition：触发条件（一句话，如"合格率 < 90%"）
-3. condition_desc：规则的完整业务描述
-4. action_name：对应触发的动作名称（中文，如"触发供应商复审"）
-5. action_desc：动作的业务描述
+Using domain knowledge, propose 1 or 2 real business rules for this entity: not data format or completeness checks,
+but conditional rules with a business consequence, such as "pass rate below 90% triggers a review" or "more than 30 days overdue triggers collection".
+Do not invent rules you are not confident about; an empty array is better. For each rule give:
+1. name: short name of the rule (e.g. "Low pass rate review")
+2. condition: trigger condition in one short expression (e.g. "pass rate < 90%")
+3. condition_desc: full business description of the rule
+4. action_name: name of the action it triggers (e.g. "Start supplier review")
+5. action_desc: business description of the action
 
-返回JSON：{{"rules":[{{"name":"...","condition":"...","condition_desc":"...","action_name":"...","action_desc":"..."}}]}}，无则 {{"rules":[]}}。只返回JSON。"""
+{output_language_rule("entity and field names (ignore the domain label)")}
+
+Return JSON: {{"rules":[{{"name":"...","condition":"...","condition_desc":"...","action_name":"...","action_desc":"..."}}]}}, or {{"rules":[]}} if there are none. JSON only."""
         raw = llm_service._call_llm(
             **call_kwargs,
-            messages=[{"role": "system", "content": "你是资深业务分析师，输出 JSON。"},
+            messages=[{"role": "system", "content": "You are a senior business analyst. Output JSON."},
                       {"role": "user", "content": prompt}],
         )
         data = _json.loads(raw) if isinstance(raw, str) else raw
@@ -1807,15 +1821,15 @@ class MappingService:
             if not call_kwargs:
                 return []
 
-            prompt = f"""判断以下列中哪些是外键指向目标实体。
-源列名: {json.dumps(src_cols, ensure_ascii=False)}
-目标实体: {tgt_entity_class}
-目标数据集: {tgt_dataset_name}
-规则：列名语义关联目标实体（如中文"供应商"→Supplier），或列值像ID。
-返回JSON对象 {{"links":[{{"column":"列名","relation_type":"HAS_XXX"}}]}}，无匹配返回 {{"links":[]}}。只返回JSON。"""
+            prompt = f"""Decide which of the columns below are foreign keys to the target entity.
+Source columns: {json.dumps(src_cols, ensure_ascii=False)}
+Target entity: {tgt_entity_class}
+Target dataset: {tgt_dataset_name}
+Rule: the column name, in whatever language, refers to the target entity (e.g. "fornitore" or "供应商" → Supplier), or its values look like IDs.
+Return a JSON object {{"links":[{{"column":"column name, copied exactly","relation_type":"HAS_XXX"}}]}}, or {{"links":[]}} if nothing matches. JSON only."""
             raw = llm_service._call_llm(
                 **call_kwargs,
-                messages=[{"role": "system", "content": "输出JSON。"}, {"role": "user", "content": prompt}]
+                messages=[{"role": "system", "content": "Output JSON."}, {"role": "user", "content": prompt}]
             )
             result = json.loads(raw) if isinstance(raw, str) else raw
             if isinstance(result, dict):

@@ -1,7 +1,7 @@
 /**
  * 复杂多源数据集测试：
  * - 上传 5 个跨领域文件（供应链+生产+采购+物流+质量控制）
- * - 用"供应链本体提取" prompt + DeepSeek 提取
+ * - 用"Supply Chain Ontology Extraction" prompt + DeepSeek 提取
  * - 验证 P0 质量报告
  * - 验证实体/逻辑/动作的内联编辑功能（属性增删、关联增删）
  * - 覆盖知识图谱视图
@@ -113,7 +113,7 @@ async function waitExtraction(page, maxMinutes = 8) {
   const selects = page.locator('select');
   // Prompt
   const promptOpts = await selects.nth(0).locator('option').allTextContents();
-  const supplyOpt = promptOpts.find(t => t.includes('供应链本体提取'));
+  const supplyOpt = promptOpts.find(t => t.includes('Supply Chain Ontology Extraction'));
   if (supplyOpt) {
     await selects.nth(0).selectOption({ label: supplyOpt });
     console.log(`  ✓ Prompt: ${supplyOpt.trim()}`);

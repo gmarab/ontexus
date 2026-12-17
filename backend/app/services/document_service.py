@@ -1,6 +1,8 @@
 import os
 from dataclasses import dataclass
 
+from app.i18n import tr
+
 CONVERSION_ERROR_MARKERS = (
     "[File conversion failed:",
     "[Text read failed:",
@@ -35,14 +37,14 @@ def combine_converted_files(files) -> tuple[str | None, str | None]:
     usable = [f for f in files if is_usable_converted_text(getattr(f, "converted_md", None))]
     if not usable:
         bad_names = [getattr(f, "filename", "?") for f in files]
-        return None, f"以下文件无法用于提取（转换失败或无文本内容）：{', '.join(bad_names)}"
+        return None, tr("file.unusable_files", names=", ".join(bad_names))
 
     combined = "\n\n---\n\n".join(
         f"【来源文件】{getattr(f, 'filename', 'unknown')}\n\n{f.converted_md.strip()}"
         for f in usable
     )
     if not combined.strip():
-        return None, "上传的文件中没有可用于提取的文本内容"
+        return None, tr("file.no_text")
     return combined, None
 
 
@@ -84,8 +86,8 @@ def convert_document(file_path: str, mime_type: str | None = None) -> Conversion
         if docx_result is not None:
             return docx_result
         if content:
-            return ConversionResult(error=f"文件转换失败：{content}")
-        return ConversionResult(error="文件转换后没有可用文本内容")
+            return ConversionResult(error=tr("file.conversion_failed_reason", reason=content))
+        return ConversionResult(error=tr("file.conversion_empty"))
     except BaseException as e:
         if docx_result is not None:
             return docx_result
@@ -93,7 +95,7 @@ def convert_document(file_path: str, mime_type: str | None = None) -> Conversion
             text_result = _read_plain_text(file_path)
             if text_result.ok:
                 return text_result
-        return ConversionResult(error=f"文件转换失败：{e}")
+        return ConversionResult(error=tr("file.conversion_failed_reason", reason=e))
 
 
 def _decode_text_bytes(raw: bytes) -> tuple[str | None, str | None]:
@@ -106,7 +108,7 @@ def _decode_text_bytes(raw: bytes) -> tuple[str | None, str | None]:
             return raw.decode(encoding), None
         except UnicodeDecodeError:
             continue
-    return None, "无法识别文件编码（已尝试 UTF-8、GB18030）"
+    return None, tr("file.unknown_encoding")
 
 
 def _read_plain_text(file_path: str) -> ConversionResult:
@@ -115,13 +117,13 @@ def _read_plain_text(file_path: str) -> ConversionResult:
             raw = f.read()
         text, decode_error = _decode_text_bytes(raw)
         if decode_error:
-            return ConversionResult(error=f"文本读取失败：{decode_error}")
+            return ConversionResult(error=tr("file.text_read_failed", reason=decode_error))
         content = text.strip()
         if not content:
-            return ConversionResult(error="文件为空")
+            return ConversionResult(error=tr("file.empty"))
         return ConversionResult(content=content)
     except Exception as e:
-        return ConversionResult(error=f"文本读取失败：{e}")
+        return ConversionResult(error=tr("file.text_read_failed", reason=e))
 
 
 def _read_csv_as_markdown(file_path: str) -> ConversionResult:
@@ -133,10 +135,10 @@ def _read_csv_as_markdown(file_path: str) -> ConversionResult:
             raw = f.read()
         text, decode_error = _decode_text_bytes(raw)
         if decode_error:
-            return ConversionResult(error=f"CSV 读取失败：{decode_error}")
+            return ConversionResult(error=tr("file.csv_read_failed", reason=decode_error))
         rows = list(csv.reader(io.StringIO(text)))
         if not rows:
-            return ConversionResult(error="CSV 文件为空")
+            return ConversionResult(error=tr("file.csv_empty"))
         header, data_rows = rows[0], rows[1:]
         separator = "|".join(["---"] * max(len(header), 1))
         md_lines = [
@@ -147,7 +149,7 @@ def _read_csv_as_markdown(file_path: str) -> ConversionResult:
             md_lines.append("| " + " | ".join(row) + " |")
         return ConversionResult(content="\n".join(md_lines))
     except Exception as e:
-        return ConversionResult(error=f"CSV 读取失败：{e}")
+        return ConversionResult(error=tr("file.csv_read_failed", reason=e))
 
 
 def _read_xls_as_markdown(file_path: str) -> ConversionResult:
@@ -168,10 +170,10 @@ def _read_xls_as_markdown(file_path: str) -> ConversionResult:
             parts.append("\n".join(md_lines))
         content = "\n\n".join(parts).strip()
         if not content:
-            return ConversionResult(error="XLS 文件中没有可提取的数据")
+            return ConversionResult(error=tr("file.xls_empty"))
         return ConversionResult(content=content)
     except Exception as e:
-        return ConversionResult(error=f"XLS 解析失败：{e}")
+        return ConversionResult(error=tr("file.xls_failed", reason=e))
 
 
 def _read_xml_as_markdown(file_path: str) -> ConversionResult:
@@ -196,10 +198,10 @@ def _read_xml_as_markdown(file_path: str) -> ConversionResult:
 
         content = "\n".join(flatten(tree.getroot())).strip()
         if not content:
-            return ConversionResult(error="XML 文件中没有可提取的文本")
+            return ConversionResult(error=tr("file.xml_empty"))
         return ConversionResult(content=content)
     except Exception as e:
-        return ConversionResult(error=f"XML 解析失败：{e}")
+        return ConversionResult(error=tr("file.xml_failed", reason=e))
 
 
 def _convert_legacy_office(file_path: str, target_ext: str) -> ConversionResult:
@@ -213,7 +215,7 @@ def _convert_legacy_office(file_path: str, target_ext: str) -> ConversionResult:
 
     soffice = shutil.which("soffice")
     if not soffice:
-        return ConversionResult(error="旧版 Office 格式转换失败：未安装 LibreOffice（soffice 不可用）")
+        return ConversionResult(error=tr("file.legacy_office_failed", reason=tr("file.soffice_missing")))
 
     try:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -224,14 +226,14 @@ def _convert_legacy_office(file_path: str, target_ext: str) -> ConversionResult:
             stem = os.path.splitext(os.path.basename(file_path))[0]
             converted_path = os.path.join(tmpdir, f"{stem}.{target_ext}")
             if not os.path.exists(converted_path):
-                return ConversionResult(error="旧版 Office 格式转换失败：LibreOffice 未生成输出文件")
+                return ConversionResult(error=tr("file.legacy_office_failed", reason=tr("file.soffice_no_output")))
             if target_ext == "docx":
                 return _convert_docx(converted_path)
             return convert_document(converted_path)
     except subprocess.TimeoutExpired:
-        return ConversionResult(error="旧版 Office 格式转换失败：LibreOffice 转换超时")
+        return ConversionResult(error=tr("file.legacy_office_failed", reason=tr("file.soffice_timeout")))
     except Exception as e:
-        return ConversionResult(error=f"旧版 Office 格式转换失败：{e}")
+        return ConversionResult(error=tr("file.legacy_office_failed", reason=e))
 
 
 def _convert_docx(file_path: str) -> ConversionResult:
@@ -262,7 +264,7 @@ def _convert_docx(file_path: str) -> ConversionResult:
 
         content = "\n\n".join(parts).strip()
         if not content:
-            return ConversionResult(error="DOCX 文件中没有可提取的文本")
+            return ConversionResult(error=tr("file.docx_empty"))
         return ConversionResult(content=content)
     except Exception as e:
-        return ConversionResult(error=f"DOCX 解析失败：{e}")
+        return ConversionResult(error=tr("file.docx_failed", reason=e))

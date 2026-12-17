@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import { agentExternalToolsApi, type ExternalToolCatalogItem } from '@/api/agentExternalTools'
 import { agentSkillsApi, type SkillCatalogItem } from '@/api/agentSkills'
+import { valueLabel } from '@/utils/valueLabels'
 import { slugifyAlias } from './aliasUtils'
 
 export interface BoundExternalTool {
@@ -83,7 +84,7 @@ export default function ExternalToolCard({
   const options: CatalogOption[] = [
     ...catalog.filter(i => !boundVersionIds.has(i.tool_connection_version_id)).map(item => ({
       key: `external:${item.tool_connection_version_id}`, source: 'external' as const,
-      label: `${item.provider_name} (${kindLabel(item.provider_kind)})`, item,
+      label: `${valueLabel(t, item.provider_name)} (${kindLabel(item.provider_kind)})`, item,
     })),
     ...skillCatalog.filter(i => !boundSkillVersionIds.has(i.skill_version_id)).map(item => ({
       key: `skill:${item.skill_version_id}`, source: 'skill' as const,

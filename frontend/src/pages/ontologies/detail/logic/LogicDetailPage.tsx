@@ -8,6 +8,7 @@ import { apiClient } from '@/api/client'
 import ConfidenceBar from '@/components/ConfidenceBar'
 import { ArrowLeft, Pencil, Trash2, Save, X, Plus, Check, ToggleLeft, ToggleRight } from 'lucide-react'
 import type { LogicRule, Action, Entity } from '@/types/ontology'
+import { dateLocale } from '@/utils/valueLabels'
 
 const FUNCTION_TYPES = ['derived_property', 'aggregation', 'complex_edit', 'external_query'] as const
 
@@ -75,7 +76,7 @@ function ChipEditor({
 }
 
 export default function LogicDetailPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { id: oid, lid } = useParams<{ id: string; lid: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -194,7 +195,7 @@ export default function LogicDetailPage() {
     updateActionLinkMut.mutate({ aid: actionId, linked_logic_ids: next })
   }
 
-  const formatDate = (s: string) => new Date(s).toLocaleString('zh-CN')
+  const formatDate = (s: string) => new Date(s).toLocaleString(dateLocale(i18n.language))
 
   return (
     <div className="space-y-6">

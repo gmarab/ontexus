@@ -25,6 +25,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 import logging
+from app.i18n import LanguageMiddleware, tr
 from app.database import SessionLocal
 from app.config import settings
 
@@ -95,7 +96,7 @@ def _seed_db():
         stale = db.query(ExtractionTask).filter(ExtractionTask.status == "running").all()
         for t in stale:
             t.status = "failed"
-            t.error  = "服务重启，任务中断。请重新触发提取。"
+            t.error  = tr("extraction.interrupted")
         if stale:
             db.commit()
 
@@ -117,20 +118,11 @@ def _seed_db():
             db.commit()
 
         # Seed / update builtin prompts (upsert by name)
-        from app.models.prompt import Prompt
         from app.models.user import User
-        from app.routers.prompts import BUILTIN_PROMPTS
+        from app.routers.prompts import seed_builtin_prompts
         admin = db.query(User).filter(User.role == "admin").first()
         if admin:
-            for p in BUILTIN_PROMPTS:
-                existing = db.query(Prompt).filter(Prompt.name == p["name"]).first()
-                if existing:
-                    existing.content = p["content"]
-                    existing.domain = p["domain"]
-                else:
-                    db.add(Prompt(id=str(uuid.uuid4()), name=p["name"], domain=p["domain"],
-                                  content=p["content"], version="v1.0", created_by=admin.id))
-            db.commit()
+            seed_builtin_prompts(db, admin.id)
 
         # Seed the built-in web-search/Playwright tool providers so Agents
         # have them available in Tool Connections without manual setup.
@@ -167,6 +159,7 @@ app.add_middleware(SlowAPIMiddleware)
 # mutation requests that carry an Idempotency-Key; reads/SSE pass through.
 from app.middleware.security_headers import create_security_headers_middleware
 from app.middleware.idempotency import create_idempotency_middleware
+app.add_middleware(LanguageMiddleware)
 app.add_middleware(create_security_headers_middleware())
 app.add_middleware(create_idempotency_middleware())
 

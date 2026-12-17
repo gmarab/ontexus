@@ -4,6 +4,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 from app.deps import get_db, get_current_user, require_admin, require_editor
+from app.i18n import tr
 from app.models.file import UploadedFile
 from app.models.ontology import OntologyProject
 from app.schemas.file import FileOut
@@ -26,10 +27,10 @@ def _conversion_error_message(converted_md: str | None) -> str | None:
     if is_usable_converted_text(converted_md):
         return None
     if not converted_md:
-        return "文件转换失败或无文本内容"
+        return tr("file.conversion_failed_or_empty")
     text = converted_md.strip()
     if text.startswith("[File conversion failed:"):
-        return "DOCX/PDF 转换失败，请重新上传或改用 .md / .txt"
+        return tr("file.office_conversion_failed")
     if text.startswith("["):
         return text.split("\n", 1)[0].strip("[]")[:200]
     return text[:200]
@@ -70,7 +71,7 @@ async def upload_file(
     ext_name = (file.filename or "").rsplit(".", 1)[-1].lower()
     allowed = {e.strip() for e in settings.allowed_upload_extensions.split(",") if e.strip()}
     if ext_name not in allowed:
-        raise HTTPException(400, f"不支持的文件类型: .{ext_name} (允许: {settings.allowed_upload_extensions})")
+        raise HTTPException(400, tr("file.unsupported_type", ext=ext_name, allowed=settings.allowed_upload_extensions))
 
     upload_dir = os.path.join(settings.uploads_dir, ontology_id)
     os.makedirs(upload_dir, exist_ok=True)
@@ -82,7 +83,7 @@ async def upload_file(
     max_bytes = settings.max_upload_mb * 1024 * 1024
     declared_size = getattr(file, "size", None)
     if declared_size is not None and declared_size > max_bytes:
-        raise HTTPException(413, f"文件超过大小限制 {settings.max_upload_mb}MB")
+        raise HTTPException(413, tr("file.too_large", max_mb=settings.max_upload_mb))
 
     committed = False
     try:
@@ -94,13 +95,13 @@ async def upload_file(
                     break
                 total_bytes += len(chunk)
                 if total_bytes > max_bytes:
-                    raise HTTPException(413, f"文件超过大小限制 {settings.max_upload_mb}MB")
+                    raise HTTPException(413, tr("file.too_large", max_mb=settings.max_upload_mb))
                 saved.write(chunk)
 
         mime = file.content_type or "application/octet-stream"
         conversion = convert_document(save_path, mime)
         if not conversion.ok:
-            raise HTTPException(422, conversion.error or "文件转换失败")
+            raise HTTPException(422, conversion.error or tr("file.conversion_failed"))
 
         db_file = UploadedFile(
             id=file_id,

@@ -50,7 +50,7 @@ async function apiGet(p, token) {
 
   const selects = page.locator('select');
   const opts = await selects.nth(0).locator('option').allTextContents();
-  const hrPrompt = opts.find(t => t.includes('HR本体提取'));
+  const hrPrompt = opts.find(t => t.includes('HR Ontology Extraction'));
   if (hrPrompt) await selects.nth(0).selectOption({ label: hrPrompt });
   const modelOpts = await selects.nth(1).locator('option').allTextContents();
   const deepOpt = modelOpts.find(t => t.toLowerCase().includes('deepseek'));

@@ -85,6 +85,23 @@ describe('P2C-DETAIL create wizard', () => {
     expect((screen.getByRole('button', { name: '创建' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it.each([
+    ['AGENTS_TOOLS_VALIDATION_FAILED', '创建失败: 您没有所选工具所需的本体数据权限'],
+    ['SOME_UNMAPPED_CODE', '创建失败: SOME_UNMAPPED_CODE'],
+  ])('shows why the backend rejected the create (%s)', async (detail, message) => {
+    server.use(
+      http.get('*/api/v1/agents/catalog/models', () =>
+        HttpResponse.json({ data: { items: [{ id: 'm-1', name: 'gpt-4o', model_name: 'gpt-4o', version_no: 3 }], next_cursor: null, has_more: false }, message: 'ok' })),
+      http.post('*/api/v1/agents', () => HttpResponse.json({ detail }, { status: 422 })),
+    )
+    await renderWizard()
+    await waitFor(() => expect((screen.getByLabelText('模型') as HTMLSelectElement).options.length).toBe(2))
+    await userEvent.type(screen.getByLabelText('名称'), 'Rejected')
+    await userEvent.selectOptions(screen.getByLabelText('模型'), 'm-1::gpt-4o')
+    await userEvent.click(screen.getByRole('button', { name: '创建' }))
+    expect(await screen.findByText(message)).toBeTruthy()
+  })
+
   it('binds a chosen ontology inline on create', async () => {
     let createdBody: Record<string, unknown> | null = null
     server.use(

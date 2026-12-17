@@ -73,12 +73,12 @@ class WideTableSplitStep(PipelineStep):
     def _suggest_split(self, columns: list[str], sample_rows: list[dict]) -> dict:
         """请求 LLM 给出拆分建议 (失败时默认对半拆分)"""
         try:
-            prompt = f"""请分析以下表的列清单, 给出规范化拆分方案。
+            prompt = f"""Analyze the columns of the table below and propose a normalized split.
 
-列清单: {json.dumps(columns, ensure_ascii=False)}
-样本数据: {json.dumps(sample_rows[:2], ensure_ascii=False, default=str)[:500]}
+Columns: {json.dumps(columns, ensure_ascii=False)}
+Sample rows: {json.dumps(sample_rows[:2], ensure_ascii=False, default=str)[:500]}
 
-请将各列按逻辑关联分组, 以 JSON 返回:
+Group the columns by logical affinity, copying each column name exactly, and return JSON:
 {{"split_config": {{"table1": ["col1", "col2"], "table2": ["col3", "col4"]}}}}"""
 
             # 优先使用用户配置的模型

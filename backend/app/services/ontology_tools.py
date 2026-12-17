@@ -97,6 +97,14 @@ class OntologyToolError(Exception):
     """The read could not be completed (fail closed)."""
 
 
+# Reads are pinned to a release; callers pass none when the ontology was never
+# published.  The text reaches the model, so it says what to do about it.
+ONTOLOGY_NOT_PUBLISHED = (
+    "ONTOLOGY_NOT_PUBLISHED: the ontology has no published version, so its data cannot be read. "
+    "It must first be published from its own page."
+)
+
+
 def execute_ontology_read(db: Session, *, descriptor_id: str, parameters: dict,
                           correlation_id: str, user_id: str) -> tuple[str, dict]:
     if descriptor_id == "ontology.read_instances":
@@ -124,8 +132,10 @@ def _read_instances(db: Session, parameters: dict, correlation_id: str, user_id:
     # context budget in one call.
     limit = max(1, min(int(parameters.get("limit") or 20), MAX_READ_INSTANCES_LIMIT))
     offset = max(0, int(parameters.get("offset") or 0))
-    if not ontology_id or not release_id:
+    if not ontology_id:
         raise OntologyToolError("READ_PARAMETERS_REQUIRED")
+    if not release_id:
+        raise OntologyToolError(ONTOLOGY_NOT_PUBLISHED)
     sort_by = parameters.get("sort_by")
     sort_order = parameters.get("sort_order")
     pg = db.get_bind().dialect.name == "postgresql"
@@ -328,8 +338,10 @@ def _traverse_relations(db: Session, parameters: dict, correlation_id: str, user
     instance_id = parameters.get("instance_id")
     depth = max(1, min(int(parameters.get("depth") or 1), MAX_TRAVERSE_DEPTH))
     limit = max(1, min(int(parameters.get("limit", 20)), MAX_TRAVERSE_LIMIT))
-    if not ontology_id or not release_id or not instance_id:
+    if not ontology_id or not instance_id:
         raise OntologyToolError("TRAVERSE_PARAMETERS_REQUIRED")
+    if not release_id:
+        raise OntologyToolError(ONTOLOGY_NOT_PUBLISHED)
     # relation types this exact release exposes, narrowed to the ones the
     # caller's data grant branches allow
     released_relation_ids = db.execute(text(

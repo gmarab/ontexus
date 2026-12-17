@@ -7,6 +7,9 @@ import re
 from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
+from app.i18n import tr, tr_content
+from app.services.output_language import output_language_rule
+
 logger = logging.getLogger(__name__)
 
 # Curated Dataset 命名总是以 "Curated" 结尾（这是 Pipeline 自己的技术分层词汇，
@@ -116,27 +119,30 @@ class AutoMapper:
     ) -> MappingSuggestion:
         """调用 LLM 生成映射建议"""
         sample_str = json.dumps(sample_rows[:3], ensure_ascii=False, indent=2)
-        prompt = f"""请为以下数据集设计 Ontology 映射方案，返回 JSON。
+        prompt = f"""Design the ontology mapping for the dataset below and return it as JSON.
 
-数据集名称：{dataset_name}
-领域：{ontology_domain or "通用"}
-列名：{json.dumps(columns, ensure_ascii=False)}
-样本数据：
+Dataset name: {dataset_name}
+Domain: {ontology_domain or "general"}
+Columns: {json.dumps(columns, ensure_ascii=False)}
+Sample rows:
 {sample_str}
 
-要求：
-1. 建议一个合适的实体类名（英文驼峰，如 SupplierOrder）
-2. 为每列建议属性名（英文小写下划线）和类型（string/integer/float/boolean/datetime）
-3. 识别主键列
+Requirements:
+1. Suggest a suitable entity class name (English PascalCase, e.g. SupplierOrder)
+2. For each column suggest a property name (English snake_case) and a type (string/integer/float/boolean/datetime)
+3. Identify the primary key column
 
-返回格式（JSON，不要其他文字）：
+{output_language_rule("dataset (its name, columns and sample values; ignore the domain label)")}
+This applies to entity_class_cn, description and reason. entity_class_cn is a legacy key: it holds the display name of the entity in the output language and does NOT ask for a Chinese name.
+
+Format (JSON only, no other text):
 {{
   "entity_class": "ClassName",
-  "entity_class_cn": "中文名",
-  "description": "实体描述",
+  "entity_class_cn": "display name",
+  "description": "description of the entity",
   "primary_key_column": "id_column_name",
   "field_mappings": [
-    {{"column": "col_name", "property": "prop_name", "type": "string", "confidence": 0.9, "reason": "理由"}}
+    {{"column": "col_name", "property": "prop_name", "type": "string", "confidence": 0.9, "reason": "reason"}}
   ]
 }}"""
 
@@ -152,7 +158,7 @@ class AutoMapper:
         raw = llm_service._call_llm(
             **call_kwargs,
             messages=[
-                {"role": "system", "content": "你是数据建模专家，输出 JSON。"},
+                {"role": "system", "content": "You are a data modeling expert. Output JSON."},
                 {"role": "user", "content": prompt},
             ]
         )
@@ -194,14 +200,14 @@ class AutoMapper:
                 property_name=col.lower().replace(" ", "_"),
                 property_type=self._guess_type(col),
                 confidence=0.6,
-                reason="规则推断",
+                reason=tr("mapping.rule_based"),
             )
             for col in columns
         ]
         return MappingSuggestion(
             entity_class=entity_class,
             entity_class_cn=_strip_pipeline_noise(dataset_name),
-            description=f"{dataset_name} 实体",
+            description=tr_content("mapping.entity_desc", name=dataset_name),
             field_mappings=field_mappings,
             primary_key_column=pk_col,
         )

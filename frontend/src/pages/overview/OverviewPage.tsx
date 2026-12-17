@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '@/api/client'
 import { useTranslation } from 'react-i18next'
 import StatusBadge from '@/components/StatusBadge'
+import { dateLocale, valueLabel } from '@/utils/valueLabels'
 
 interface RecentOntology {
   id: string
@@ -55,7 +56,7 @@ export default function OverviewPage() {
   const maxDomainCount = Math.max(...domainEntries.map(([, v]) => v), 1)
   const statusEntries = Object.entries(data?.status_counts ?? {})
   const totalOntologies = data?.ontology_count ?? 0
-  const locale = i18n.language === 'zh' ? 'zh-CN' : 'en-US'
+  const locale = dateLocale(i18n.language)
 
   return (
     <div className="space-y-6">
@@ -96,7 +97,7 @@ export default function OverviewPage() {
                       <span className="font-medium text-sm truncate">{o.name}</span>
                       <StatusBadge status={o.status} />
                     </div>
-                    <p className="text-xs text-gray-400 mt-0.5">{o.domain}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{valueLabel(t, o.domain)}</p>
                   </div>
                   <div className="flex gap-3 text-xs text-gray-500 flex-shrink-0">
                     <span title={t('overview.entities_label')}>📦 {o.entity_count}</span>
@@ -124,7 +125,7 @@ export default function OverviewPage() {
                 {domainEntries.map(([domain, count]) => (
                   <div key={domain}>
                     <div className="flex items-center justify-between text-xs text-gray-600 mb-1">
-                      <span>{domain}</span>
+                      <span>{valueLabel(t, domain)}</span>
                       <span className="font-medium">{count}</span>
                     </div>
                     <div className="w-full bg-gray-100 rounded-full h-1.5">

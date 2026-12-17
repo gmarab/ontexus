@@ -7,6 +7,7 @@ import ConfirmDialog from '@/components/ConfirmDialog'
 import { DOMAINS } from '@/types/ontology'
 import type { Prompt } from '@/types/ontology'
 import { X } from 'lucide-react'
+import { valueLabel } from '@/utils/valueLabels'
 
 export default function PromptListPage() {
   const { t } = useTranslation()
@@ -76,7 +77,7 @@ export default function PromptListPage() {
           <select value={domainFilter} onChange={e => setDomainFilter(e.target.value)}
             className="border rounded-lg px-3 py-2 text-sm">
             <option value="">{t('prompt.all_domains')}</option>
-            {DOMAINS.map(d => <option key={d}>{d}</option>)}
+            {DOMAINS.map(d => <option key={d} value={d}>{valueLabel(t, d)}</option>)}
           </select>
         </div>
         <div className="flex flex-col gap-1">
@@ -118,7 +119,7 @@ export default function PromptListPage() {
               <tr key={p.id} className="border-b hover:bg-gray-50">
                 <td className="px-4 py-3 font-mono text-xs text-gray-400" title={p.id}>{p.id.slice(0, 8)}</td>
                 <td className="px-4 py-3 font-medium">{p.name}</td>
-                <td className="px-4 py-3 text-gray-500">{p.domain}</td>
+                <td className="px-4 py-3 text-gray-500">{valueLabel(t, p.domain)}</td>
                 <td className="px-4 py-3 text-gray-500">{p.version}</td>
                 <td className="px-4 py-3 text-gray-500 text-xs">{new Date(p.created_at).toLocaleDateString()}</td>
                 <td className="px-4 py-3 space-x-3">

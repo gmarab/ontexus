@@ -9,6 +9,13 @@ import { useOntologyToolSelection } from '@/pages/agents/shared/useOntologyToolS
 import OntologyToolSelector from '@/pages/agents/shared/OntologyToolSelector'
 import ExternalToolCard, { type BoundExternalTool, type BoundSkill } from '@/pages/agents/detail/ExternalToolCard'
 
+/** Rejection code of a failed create: FastAPI sends it as a string `detail`,
+ * structured errors as `error.code`. */
+function errorCode(err: unknown): string | undefined {
+  const body = err as { detail?: unknown; error?: { code?: string } } | null
+  return typeof body?.detail === 'string' ? body.detail : body?.error?.code
+}
+
 export default function AgentCreateWizard() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -138,8 +145,9 @@ export default function AgentCreateWizard() {
         navigate(`/agents/${result.agent_id}`)
       }
     } catch (err) {
-      const code = (err as { error?: { code?: string } })?.error?.code
-      setError(code ? `${t('agent.create.failed', '创建失败')} (${code})` : t('agent.create.failed', '创建失败'))
+      const code = errorCode(err)
+      const failed = t('agent.create.failed', '创建失败')
+      setError(code ? `${failed}: ${t(`agent.create.errors.${code}`, { defaultValue: code })}` : failed)
     } finally {
       setSaving(false)
     }

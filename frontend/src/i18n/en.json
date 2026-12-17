@@ -198,6 +198,44 @@
     "quality_perfect": "Perfect",
     "no_issues": "No issues found",
     "issues_count": "{{count}} issues",
+    "severity": {
+      "fatal": "Fatal",
+      "error": "Error",
+      "warning": "Warning",
+      "info": "Info"
+    },
+    "issue": {
+      "INVALID_STRUCTURE": "The LLM output is not a valid JSON object",
+      "MISSING_ENTITIES": "The entities field is missing or is not an array",
+      "EMPTY_ENTITIES": "The LLM extracted no entities: check the prompt or the document content",
+      "INVALID_RELATIONS": "The relations field must be an array",
+      "INVALID_LOGIC_RULES": "The logic_rules field must be an array",
+      "INVALID_ACTIONS": "The actions field must be an array",
+      "ENTITY_MISSING_NAME": "Entity #{{index}} has no name",
+      "ENTITY_MISSING_TYPE": "Entity \"{{name}}\" has no type",
+      "ENTITY_MISSING_PROPS": "Entity \"{{name}}\" has no properties",
+      "RELATION_MISSING_SOURCE": "Relation #{{index}} has no source",
+      "RELATION_MISSING_TARGET": "Relation #{{index}} has no target",
+      "RELATION_MISSING_TYPE": "Relation #{{index}} has no type",
+      "LOGIC_MISSING_NAME": "Logic rule #{{index}} has no name",
+      "LOGIC_NO_LINKED_ENTITIES": "Logic rule \"{{name}}\" is not linked to any entity",
+      "ACTION_MISSING_NAME": "Action #{{index}} has no name",
+      "ACTION_NO_LOGIC_LINK": "Action \"{{name}}\" is not linked to any logic rule",
+      "ACTION_NO_RULES": "Action \"{{name}}\" has no rules (edits to apply to the ontology)",
+      "BROKEN_REF_SOURCE": "Relation #{{index}}: the source \"{{missing}}\" is not among the extracted entities",
+      "BROKEN_REF_TARGET": "Relation #{{index}}: the target \"{{missing}}\" is not among the extracted entities",
+      "ENTITY_DUPLICATE": "Duplicate entity \"{{name_cn}}\" (type {{type}}): only the first one was kept",
+      "RELATION_DUPLICATE": "Duplicate relation ({{source}})-[{{type}}]→({{target}}): removed automatically",
+      "RELATION_DUPLICATE_generic": "Duplicate relation: removed automatically",
+      "ENTITY_LOOKS_LIKE_INSTANCE": "Entity \"{{name_cn}}\" looks like a record identifier: it should be an instance, not a concept",
+      "ACTION_MALFORMED_FIELD": "Action \"{{name}}\": the {{field}} field must be an array",
+      "LOGIC_BROKEN_ENTITY_REF": "Logic rule \"{{rule}}\" is linked to \"{{missing}}\", which is not among the extracted entities",
+      "ACTION_BROKEN_ENTITY_REF": "Action \"{{action}}\" is linked to \"{{missing}}\", which is not among the extracted entities",
+      "ACTION_BROKEN_LOGIC_REF": "Action \"{{action}}\" is linked to \"{{missing}}\", which is not among the extracted logic rules",
+      "UNKNOWN_ENTITY_TYPE": "Entity \"{{name_cn}}\": the type \"{{type}}\" is not one of the preset types",
+      "HIGH_CUSTOM_TYPE_RATIO": "{{custom}} of {{total}} entities use a type that is not preset: consider updating the type definitions in the prompt",
+      "HIGH_CUSTOM_TYPE_RATIO_generic": "More than half of the entities use a type that is not preset: consider updating the type definitions in the prompt"
+    },
     "stage_queued": "Queued",
     "stage_loading": "Loading Files",
     "stage_llm": "LLM Extraction",
@@ -402,7 +440,13 @@
       "mcp_tools": "MCP Tools",
       "release": "Ontology Release",
       "select_mcp_tools": "Select MCP tools…",
-      "select_release": "Select an ontology release…"
+      "select_release": "Select an ontology release…",
+      "errors": {
+        "AGENTS_TOOLS_VALIDATION_FAILED": "You lack the ontology data permissions required by the selected tools",
+        "AGENTS_TOOLS_SELECTION_INVALID": "Some selected tools are no longer available in the ontology",
+        "AGENTS_BINDING_ONTOLOGY_UNAVAILABLE": "The selected ontology is not accessible",
+        "MODEL_VERSION_UNAVAILABLE": "The selected model is not available"
+      }
     },
     "detail": {
       "back": "Back to Agents",
@@ -607,6 +651,8 @@
       "catalog_limit_placeholder": "Unlimited",
       "catalog_limit_note": "When a bound ontology has too many logic rules/actions, cap the count here; explicitly selected tools are always kept",
       "select_ontology": "Select a published ontology to bind…",
+      "unpublished_option": "not published",
+      "unpublished_warning": "This ontology is not published yet: until you publish it from its own page, the agent cannot read its content.",
       "picker_note": "Each Agent binds at most one published ontology; all tool categories default to enabled after binding — unbind first to switch",
       "unbind": "Unbind",
       "no_external_connections": "No active connections available to bind — configure and activate one in Tool Connections first",
@@ -616,7 +662,9 @@
       "unbind_failed": "Unbind failed",
       "bound_mcp_tool": "Bound tool",
       "entity_search_depth": "Entity Search Depth",
-      "entity_search_depth_note": "Maximum relation hops the entity-relation traversal tool may walk per call, default 10. A larger value widens the search but takes longer and uses more context."
+      "entity_search_depth_note": "Maximum relation hops the entity-relation traversal tool may walk per call, default 10. A larger value widens the search but takes longer and uses more context.",
+      "max_tool_rounds": "Tool call round limit",
+      "max_tool_rounds_hint": "Supports {{min}}-{{max}} tool call rounds; beyond that the turn ends with TOOL_ROUND_LIMIT"
     }
   },
   "mcp": {
@@ -724,6 +772,16 @@
   "settings": {
     "title": "Settings",
     "rules": "Confidence Rules",
+    "rule_label": {
+      "confidence_entity_min": "Minimum entity confidence",
+      "confidence_logic_min": "Minimum logic rule confidence",
+      "confidence_action_min": "Minimum action confidence",
+      "confidence_relation_min": "Minimum relation confidence",
+      "confidence_high_threshold": "High confidence threshold",
+      "confidence_medium_threshold": "Medium confidence threshold",
+      "confidence_low_threshold": "Low confidence threshold",
+      "confidence_display_dashed_below": "Dashed edges below this value"
+    },
     "tab_extraction": "Rules",
     "tab_users": "Users",
     "account": "Account",
@@ -1315,7 +1373,8 @@
     "loading_connections": "Loading connections...",
     "loading_resources": "Loading tables...",
     "no_saved_connections": "Create a database connection in Data Connections first",
-    "resources_failed": "Could not discover tables"
+    "resources_failed": "Could not discover tables",
+    "unsupported_source": "This source is unsupported in Builder. Use File Upload in Builder and manage external connections in Data Connections."
   },
   "outputInspector": {
     "output_type_label": "Output Type",
@@ -1576,5 +1635,28 @@
     "error_SOURCE_CAPABILITY_REQUIRED": "You cannot manage this source.",
     "error_SOURCE_NOT_FOUND": "The source does not exist or you cannot access it.",
     "error_generic": "The request failed; check the input and try again."
+  },
+  "values": {
+    "web_search": "Web search",
+    "supply_chain": "Supply Chain",
+    "procurement": "Procurement",
+    "finance": "Finance",
+    "healthcare": "Healthcare",
+    "banking": "Financial Services",
+    "legal": "Legal",
+    "education": "Education",
+    "technology": "Technology",
+    "manufacturing": "Manufacturing",
+    "energy": "Energy",
+    "general": "General",
+    "other": "Other",
+    "vlm_extraction": "VLM Extraction",
+    "structured_extraction": "Structured Extraction",
+    "wide_table_analysis": "Wide Table Analysis",
+    "ocr_extraction": "OCR Text Extraction",
+    "related_to": "Related to",
+    "supplies": "Supplies",
+    "stores": "Stores",
+    "processes": "Processes"
   }
 }

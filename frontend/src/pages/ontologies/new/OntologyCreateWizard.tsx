@@ -12,6 +12,7 @@ import {
   CheckSquare, Square, CheckCircle, XCircle,
   Search, X, Clock, AlertTriangle,
 } from 'lucide-react'
+import { valueLabel } from '@/utils/valueLabels'
 
 type Mode = 'simple_llm' | 'pipeline_mapping'
 type Step = 'select_mode' | 'fill_info' | 'select_datasets' | 'approve_data' | 'mapping_config' | 'building'
@@ -343,7 +344,7 @@ export default function OntologyCreateWizard() {
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">{t('wizard.domain_label')} *</label>
           <select value={domain} onChange={e => setDomain(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm">
-            {DOMAINS.map(d => <option key={d}>{d}</option>)}
+            {DOMAINS.map(d => <option key={d} value={d}>{valueLabel(t, d)}</option>)}
           </select>
         </div>
         <div>
@@ -462,7 +463,7 @@ export default function OntologyCreateWizard() {
                             {row.pipelineId ? row.pipelineId.slice(0, 8) : '—'}
                           </td>
                           <td className="px-3 py-2.5 text-gray-700 max-w-[140px] truncate">{row.pipelineName}</td>
-                          <td className="px-3 py-2.5 text-gray-500">{row.domain}</td>
+                          <td className="px-3 py-2.5 text-gray-500">{valueLabel(t, row.domain)}</td>
                           <td className="px-3 py-2.5 font-medium text-gray-800 max-w-[180px] truncate" title={row.curatedName}>
                             {row.curatedName}
                           </td>
@@ -529,7 +530,7 @@ export default function OntologyCreateWizard() {
               {datasetRows.map((row, idx) => (
                 <tr key={`${row.curatedId}-${idx}`} className="hover:bg-gray-50">
                   <td className="px-4 py-3 text-gray-700 max-w-[160px] truncate">{row.pipelineName}</td>
-                  <td className="px-4 py-3 text-xs text-gray-500">{row.domain}</td>
+                  <td className="px-4 py-3 text-xs text-gray-500">{valueLabel(t, row.domain)}</td>
                   <td className="px-4 py-3 text-sm font-medium text-gray-800 max-w-[200px] truncate" title={row.curatedName}>
                     {row.curatedName}
                   </td>

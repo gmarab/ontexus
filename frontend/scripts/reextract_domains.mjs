@@ -19,9 +19,9 @@ async function apiGet(p, token) {
 }
 
 const TARGETS = [
-  { name: '财务', oid: 'ee16adcf-ca0d-44b8-8698-67c7e8242dec', prompt: '财务本体提取' },
-  { name: '营销', oid: '5234b7f3-2e3d-4536-b2ce-f48508b596a4', prompt: '营销本体提取' },
-  { name: 'HR',   oid: '75d5e5f7-c101-49a6-a2ed-91642d6a0dcc', prompt: 'HR本体提取'  },
+  { name: '财务', oid: 'ee16adcf-ca0d-44b8-8698-67c7e8242dec', prompt: 'Finance Ontology Extraction' },
+  { name: '营销', oid: '5234b7f3-2e3d-4536-b2ce-f48508b596a4', prompt: 'Marketing Ontology Extraction' },
+  { name: 'HR',   oid: '75d5e5f7-c101-49a6-a2ed-91642d6a0dcc', prompt: 'HR Ontology Extraction'  },
 ];
 
 async function waitExtraction(page, maxMin = 12) {

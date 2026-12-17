@@ -8,6 +8,7 @@ import ConfidenceBar from '@/components/ConfidenceBar'
 import { ArrowLeft, Pencil, Trash2, Save, X, Plus, Check } from 'lucide-react'
 import type { Entity, LogicRule, Action } from '@/types/ontology'
 import { parseEntityDisplay } from '@/utils/entityDisplay'
+import { dateLocale, valueLabel } from '@/utils/valueLabels'
 
 interface GraphNode { data: { id: string; label: string; type?: string } }
 interface GraphEdge { data: { id: string; source: string; target: string; label?: string } }
@@ -77,7 +78,7 @@ function ChipEditor({
 }
 
 export default function EntityDetailPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { id: oid, eid } = useParams<{ id: string; eid: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -241,7 +242,7 @@ export default function EntityDetailPage() {
     updateActionLinkMut.mutate({ aid: action.id, linked_entities: next })
   }
 
-  const formatDate = (s: string) => new Date(s).toLocaleString('zh-CN')
+  const formatDate = (s: string) => new Date(s).toLocaleString(dateLocale(i18n.language))
 
   return (
     <div className="space-y-6">
@@ -460,7 +461,7 @@ export default function EntityDetailPage() {
                 {incomingEdges.map(e => (
                   <Link key={e.data.id} to={`/ontologies/${oid}/entities/${e.data.source}`}
                     className="px-3 py-1.5 rounded-full text-xs bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200">
-                    {nodeMap[e.data.source] || e.data.source} —[{e.data.label || 'relation'}]→
+                    {nodeMap[e.data.source] || e.data.source} —[{valueLabel(t, e.data.label || 'relation')}]→
                   </Link>
                 ))}
               </div>
@@ -478,7 +479,7 @@ export default function EntityDetailPage() {
                 graphEditing ? (
                   <span key={e.data.id}
                     className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border bg-green-50 text-green-700 border-green-200">
-                    [{e.data.label || 'relation'}] → {nodeMap[e.data.target] || e.data.target}
+                    [{valueLabel(t, e.data.label || 'relation')}] → {nodeMap[e.data.target] || e.data.target}
                     <button onClick={() => deleteRelMut.mutate(e.data.id)}
                       className="text-green-400 hover:text-green-700 ml-0.5">
                       <X size={10} />
@@ -487,7 +488,7 @@ export default function EntityDetailPage() {
                 ) : (
                   <Link key={e.data.id} to={`/ontologies/${oid}/entities/${e.data.target}`}
                     className="px-3 py-1.5 rounded-full text-xs bg-green-50 text-green-700 hover:bg-green-100 border border-green-200">
-                    [{e.data.label || 'relation'}] → {nodeMap[e.data.target] || e.data.target}
+                    [{valueLabel(t, e.data.label || 'relation')}] → {nodeMap[e.data.target] || e.data.target}
                   </Link>
                 )
               ))}
@@ -506,7 +507,7 @@ export default function EntityDetailPage() {
                 <select value={newRelType} onChange={e => setNewRelType(e.target.value)}
                   className="border rounded-lg px-2 py-1.5 text-xs w-36">
                   {['关联','IS-A','PART-OF','INSTANCE-OF','supply','stores','processes'].map(rt => (
-                    <option key={rt} value={rt}>{rt}</option>
+                    <option key={rt} value={rt}>{valueLabel(t, rt)}</option>
                   ))}
                 </select>
                 <button

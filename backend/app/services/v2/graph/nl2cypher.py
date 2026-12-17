@@ -5,6 +5,8 @@ import logging
 import re
 from dataclasses import dataclass
 
+from app.i18n import tr
+
 logger = logging.getLogger(__name__)
 
 
@@ -40,21 +42,23 @@ class NL2CypherService:
             return self._rule_translate(question)
 
     def _llm_translate(self, question: str, schema: dict) -> CypherPlan:
-        schema_str = json.dumps(schema, ensure_ascii=False, indent=2) if schema else "（未知模式）"
-        prompt = f"""请将以下自然语言问题转换为 Neo4j Cypher 查询语句。
+        schema_str = json.dumps(schema, ensure_ascii=False, indent=2) if schema else "(unknown schema)"
+        prompt = f"""Convert the natural-language question below into a Neo4j Cypher query.
 
-图模式：
+Graph schema:
 {schema_str}
 
-问题：{question}
+Question: {question}
 
-要求：
-1. 只生成 MATCH/RETURN/WHERE/WITH 语句（不允许 CREATE/DELETE/SET/MERGE）
-2. 使用 $ontology_id 参数过滤本体范围
-3. LIMIT 不超过 200
+Requirements:
+1. Generate only MATCH/RETURN/WHERE/WITH statements (CREATE/DELETE/SET/MERGE are not allowed)
+2. Use the $ontology_id parameter to restrict the query to the ontology
+3. LIMIT must not exceed 200
+4. Use labels, relation types and property values exactly as they appear in the schema; do not translate them
+5. Write explanation in the language of the question
 
-返回 JSON（仅此结构，无其他文字）：
-{{"cypher": "MATCH ...", "explanation": "查询说明", "confidence": 0.9}}"""
+Return JSON (this structure only, no other text):
+{{"cypher": "MATCH ...", "explanation": "what the query does", "confidence": 0.9}}"""
 
         from app.services import llm_service
         from app.services.model_config_selector import llm_call_kwargs, select_llm_model_config
@@ -68,7 +72,7 @@ class NL2CypherService:
         raw = llm_service._call_llm(
             **call_kwargs,
             messages=[
-                {"role": "system", "content": "你是 Neo4j Cypher 专家。只输出 JSON。"},
+                {"role": "system", "content": "You are a Neo4j Cypher expert. Output JSON only."},
                 {"role": "user", "content": prompt},
             ]
         )
@@ -89,13 +93,13 @@ class NL2CypherService:
             if keyword in q_lower or keyword in question:
                 return CypherPlan(
                     cypher=cypher,
-                    explanation=f"规则匹配：包含关键词「{keyword}」",
+                    explanation=tr("graph.keyword_match", keyword=keyword),
                     confidence=0.5,
                 )
         # 默认：返回所有节点
         return CypherPlan(
             cypher="MATCH (n) WHERE n.ontology_id = $ontology_id RETURN n LIMIT 50",
-            explanation="默认查询：返回所有节点",
+            explanation=tr("graph.default_query"),
             confidence=0.3,
         )
 
@@ -105,4 +109,4 @@ class NL2CypherService:
         upper = cypher.upper().strip()
         for kw in ("CREATE", "MERGE", "DELETE", "DETACH", "SET ", "REMOVE", "DROP"):
             if kw in upper:
-                raise ValueError(f"Cypher 包含写操作关键词 {kw}，已阻断")
+                raise ValueError(tr("graph.write_blocked", keyword=kw.strip()))

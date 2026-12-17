@@ -5,6 +5,7 @@ import { GitBranch, Table2, ArrowRight, CheckCircle, AlertTriangle, Clock, FileE
 import pipelinesApi, { type Pipeline } from '@/api/v2/pipelines'
 import { apiClientV2 } from '@/api/client'
 import SourceQuarantinePanel from './SourceQuarantinePanel'
+import { valueLabel } from '@/utils/valueLabels'
 
 interface CuratedDataset {
   id: string
@@ -118,7 +119,7 @@ export default function DataManagementPage() {
                 >
                   <FileEdit size={11} className="text-gray-400 shrink-0" />
                   <span className="flex-1 truncate text-gray-700">{p.name}</span>
-                  <span className="text-gray-400">{p.domain || t('data.domain_general')}</span>
+                  <span className="text-gray-400">{p.domain ? valueLabel(t, p.domain) : t('data.domain_general')}</span>
                 </div>
               ))}
             </div>

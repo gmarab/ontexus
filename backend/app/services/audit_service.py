@@ -9,6 +9,8 @@ import json
 import uuid
 from typing import Callable
 
+from app.services.output_language import output_language_rule
+
 # ── 预置领域关系模式（用于 find_missing_relations 工具的规则推断）──────────
 DOMAIN_RELATION_PATTERNS = [
     ("Supplier", "Organization", "IS-A"),
@@ -23,39 +25,39 @@ DOMAIN_RELATION_PATTERNS = [
     ("Hospital", "Department", "PART-OF"),
     ("Organization", "Employee", "PART-OF"),
     ("Process", "Step", "PART-OF"),
-    ("Rule", "Entity", "关联"),
-    ("Action", "Rule", "关联"),
+    ("Rule", "Entity", "APPLIES_TO"),
+    ("Action", "Rule", "GOVERNED_BY"),
     ("Category", "Item", "PART-OF"),
 ]
 
-SYSTEM_PROMPT = """你是一个本体质量审查专家。你的任务是通过多步推理，系统地检查给定本体的语义质量问题。
+SYSTEM_PROMPT = """You are an ontology quality auditor. Your task is to check the given ontology systematically for semantic quality problems, reasoning in several steps.
 
-你有以下工具可以调用：
-- get_ontology_summary：获取本体统计摘要（实体数、类型分布、关系密度等）
-- list_isolated_entities：找出没有参与任何关系的孤立实体
-- check_relation_refs：检查所有关系的 source/target 是否能解析到已知实体
-- check_logic_refs：检查逻辑规则的 linked_entities 是否全部指向已知实体
-- check_action_refs：检查动作的 linked_entities 和 linked_logic_ids 是否全部可解析
-- get_entity_coverage：统计各类型实体参与关系的覆盖率，找出低覆盖类型
-- find_missing_relations：根据实体类型，推断是否存在明显缺失的关系
-- submit_findings：提交最终审查结果（调用此工具将终止审查）
+You can call these tools:
+- get_ontology_summary: ontology statistics (number of entities, type distribution, relation density, etc.)
+- list_isolated_entities: entities that take part in no relation
+- check_relation_refs: checks that the source/target of every relation resolves to a known entity
+- check_logic_refs: checks that the linked_entities of every logic rule point to known entities
+- check_action_refs: checks that the linked_entities and linked_logic_ids of every action can be resolved
+- get_entity_coverage: share of entities of each type that take part in relations, to find types with low coverage
+- find_missing_relations: infers from the entity types whether obvious relations are missing
+- submit_findings: submits the final result (calling this tool ends the audit)
 
-审查策略：
-1. 先调用 get_ontology_summary 了解整体规模
-2. 依次调用各检查工具发现问题
-3. 对发现的问题进行追查（如孤立实体 → find_missing_relations）
-4. 收集足够信息后，调用 submit_findings 提交结论
+Strategy:
+1. Call get_ontology_summary first to understand the overall size
+2. Call the checking tools one after another to find problems
+3. Follow up on the problems you find (e.g. isolated entities → find_missing_relations)
+4. Once you have enough information, call submit_findings with your conclusions
 
-findings 中每条问题的格式：
+Format of each finding:
 {
   "severity": "critical | warning | info",
   "category": "isolated_entity | broken_ref | missing_relation | low_coverage | action_unreachable | other",
-  "title": "简短标题（不超过50字）",
-  "description": "详细描述和修复建议",
-  "affected_items": ["受影响的实体/规则/动作名称列表"]
+  "title": "short title (at most 12 words)",
+  "description": "detailed description and suggested fix",
+  "affected_items": ["names of the affected entities/rules/actions"]
 }
 
-请务必调用 submit_findings 来结束审查，不要直接输出文字结论。"""
+Always end the audit by calling submit_findings; do not write your conclusions as plain text."""
 
 
 # ── 工具定义 ──────────────────────────────────────────────────────────────────
@@ -83,44 +85,44 @@ def _tool_definitions() -> list:
     return [
         {
             "name": "get_ontology_summary",
-            "description": "获取本体统计摘要：实体总数、各类型分布、关系总数、关系密度、孤立实体预估数量",
+            "description": "Ontology statistics: number of entities, type distribution, number of relations, relation density, estimated number of isolated entities",
             "input_schema": {"type": "object", "properties": {}, "required": []},
         },
         {
             "name": "list_isolated_entities",
-            "description": "找出没有出现在任何关系（source 或 target）中的孤立实体列表，返回 name_cn 和 type",
+            "description": "Lists the isolated entities that appear in no relation (as source or target), with name_cn and type",
             "input_schema": {"type": "object", "properties": {}, "required": []},
         },
         {
             "name": "check_relation_refs",
-            "description": "遍历所有关系，检查 source/target 实体 ID 是否在已知实体集合中，返回断链的关系列表",
+            "description": "Checks that the source/target entity IDs of all relations belong to known entities and returns the broken relations",
             "input_schema": {"type": "object", "properties": {}, "required": []},
         },
         {
             "name": "check_logic_refs",
-            "description": "遍历所有逻辑规则，检查 linked_entities 中的名称是否全部指向已知实体，返回断链的引用",
+            "description": "Checks that the names in the linked_entities of all logic rules point to known entities and returns the broken references",
             "input_schema": {"type": "object", "properties": {}, "required": []},
         },
         {
             "name": "check_action_refs",
-            "description": "遍历所有动作，检查 linked_entities 和 linked_logic_ids 是否可解析，返回断链列表",
+            "description": "Checks that the linked_entities and linked_logic_ids of all actions can be resolved and returns the broken ones",
             "input_schema": {"type": "object", "properties": {}, "required": []},
         },
         {
             "name": "get_entity_coverage",
-            "description": "按实体类型统计参与关系的覆盖率，返回覆盖率低于 50% 的类型及其实体列表",
+            "description": "Computes, for each entity type, the share of entities that take part in relations and returns the types below 50% with their entities",
             "input_schema": {"type": "object", "properties": {}, "required": []},
         },
         {
             "name": "find_missing_relations",
-            "description": "给定一组实体名称，根据预置的领域关系模式，推断哪些实体之间可能缺少关系",
+            "description": "Given a list of entity names, infers from preset domain patterns which entities may lack a relation between them",
             "input_schema": {
                 "type": "object",
                 "properties": {
                     "entity_names": {
                         "type": "array",
                         "items": {"type": "string"},
-                        "description": "要检查的实体 name_cn 列表",
+                        "description": "name_cn of the entities to check",
                     }
                 },
                 "required": ["entity_names"],
@@ -128,13 +130,13 @@ def _tool_definitions() -> list:
         },
         {
             "name": "submit_findings",
-            "description": "提交最终审查结果，调用此工具将终止审查循环",
+            "description": "Submits the final audit result; calling this tool ends the audit",
             "input_schema": {
                 "type": "object",
                 "properties": {
                     "findings": {
                         "type": "array",
-                        "description": "问题列表",
+                        "description": "List of findings",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -207,9 +209,9 @@ def _execute_tool(tool_name: str, tool_args: dict, snapshot: dict) -> str:
         for rel in relations:
             issues = []
             if rel["source_entity"] not in entity_ids:
-                issues.append(f"source '{rel['source_name']}' 不存在")
+                issues.append(f"source '{rel['source_name']}' does not exist")
             if rel["target_entity"] not in entity_ids:
-                issues.append(f"target '{rel['target_name']}' 不存在")
+                issues.append(f"target '{rel['target_name']}' does not exist")
             if issues:
                 broken.append({
                     "relation_type": rel["type"],
@@ -288,7 +290,7 @@ def _execute_tool(tool_name: str, tool_args: dict, snapshot: dict) -> str:
                             suggestions.append({
                                 "from": name_a, "to": name_b,
                                 "suggested_type": rel_type,
-                                "reason": f"{type_a} → {rel_type} → {type_b} 是常见模式",
+                                "reason": f"{type_a} → {rel_type} → {type_b} is a common pattern",
                             })
         return json.dumps({"suggested_relations": suggestions[:20]}, ensure_ascii=False)
 
@@ -460,9 +462,11 @@ def run_react_audit(
     turns: list = [
         {
             "role": "user",
-            "content": f"请开始审查本体质量。本体基本信息：\n{summary_str}\n\n请系统地检查所有质量维度，最后调用 submit_findings 提交结论。",
+            "content": f"Start the ontology quality audit. Basic information:\n{summary_str}\n\nCheck all quality dimensions systematically and finish by calling submit_findings.",
         }
     ]
+
+    system_prompt = f"{SYSTEM_PROMPT}\n\n{output_language_rule('entity, rule and action names of the ontology')}"
 
     trace: list = []
     findings: list = []
@@ -473,9 +477,9 @@ def run_react_audit(
 
         try:
             if provider == "anthropic":
-                response = _call_anthropic_with_tools(api_key, model_name, SYSTEM_PROMPT, turns)
+                response = _call_anthropic_with_tools(api_key, model_name, system_prompt, turns)
             else:
-                response = _call_openai_with_tools(api_key, api_base, model_name, SYSTEM_PROMPT, turns)
+                response = _call_openai_with_tools(api_key, api_base, model_name, system_prompt, turns)
         except Exception as e:
             trace.append({"step": step, "error": str(e)})
             if on_trace_step:

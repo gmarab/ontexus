@@ -3,6 +3,8 @@ import re
 import unicodedata
 from typing import Any
 
+from app.services.output_language import output_language_rule
+
 # graph-engineering discipline (per the extraction playbook): vague predicates
 # make a graph untraversable, so relations carrying only a vague type are
 # dropped during normalization instead of polluting the graph
@@ -17,27 +19,31 @@ def extract_ontology(text: str, prompt_content: str, model_config: dict, model_n
     api_base = model_config.get("api_base")
 
     messages = [
-        {"role": "system", "content": prompt_content},
+        # Appended here, not in the templates, so prompts written by users follow it too.
+        {"role": "system", "content": f"{prompt_content}\n\n{output_language_rule(ontology_fields=True)}"},
         {"role": "user", "content": (
-            "请从以下文档中尽可能全面地提取本体信息，以JSON格式返回。\n"
-            "要求：\n"
-            "1. entities 只放概念/类型实体（如供应商分级、产品类别），不要为文中提到的具体公司名、产品名、"
-            "物料名等命名实例单独建 entity——这些具体实例请放入 instances 数组\n"
-            "2. 只提取与文档主题直接相关的核心概念，跳过偶然提及与噪音（如口号、版权行、纯数字段落）\n"
-            "3. 每个实体必须写一句基于本文档的一句话描述（用于消歧）；同一概念出现多种写法时只保留一个规范实体，"
-            "不要为同义写法建重复实体\n"
-            "4. 关系要密集——每个概念实体至少参与1条关系，重点识别概念间的层级（IS-A、PART-OF）关系；"
-            "关系类型必须语义明确（IS-A、PART-OF、INSTANCE-OF、SUPPLIES 等），禁止使用\"关联\"这类模糊类型；"
-            "每条关系的 source/target 必须取自已提取的实体\n"
-            "5. 逻辑规则按 Palantir Ontology Functions 模型分类为 derived_property/aggregation/"
-            "complex_edit/external_query 之一，写入 function_type + definition 字段，禁止输出 "
-            "IF-THEN 自然语言公式\n"
-            "6. 业务规则、政策、判断条件、定价/审批/校验类规则（如\"促销定价规则\"）不是实体，"
-            "禁止作为 entity 或 instance 输出，必须放入 logic_rules 数组\n"
-            "7. 属性的枚举值/分级/分档/阶段标签（如信用分层的\"A层\"\"B层\"、逾期阶段的\"M0\"\"M1\"、"
-            "融资轮次的\"A轮融资\"）不是独立概念也不是命名实例，不要为它们创建 entity 或 instance，"
-            "只需体现为所属概念某个属性的枚举值\n\n"
-            f"文档内容：\n\n{text}"
+            "Extract the ontology described by the document below as completely as possible and return it as JSON.\n"
+            "Requirements:\n"
+            "1. entities only holds concept/type entities (e.g. supplier tiering, product category). Do not create an "
+            "entity for named instances such as specific companies, products or materials: put those in the instances array\n"
+            "2. Extract only core concepts directly related to the subject of the document; skip passing mentions and noise "
+            "(slogans, copyright lines, purely numeric paragraphs)\n"
+            "3. Give every entity a one-sentence description grounded in this document (used for disambiguation). When the "
+            "same concept is written in several ways, keep one canonical entity; never create duplicates for synonyms\n"
+            "4. Relations should be dense: every concept entity takes part in at least 1 relation, with special attention "
+            "to hierarchies (IS-A, PART-OF), where source is the more specific item or the part and target the more "
+            "general item or the whole (Raw material IS-A Material, never the reverse). Relation types must be specific and in English (IS-A, PART-OF, INSTANCE-OF, "
+            "SUPPLIES, etc.); never use vague types such as \"related_to\" or \"关联\". The source and target of every "
+            "relation must be extracted entities\n"
+            "5. Classify logic rules following the Palantir Ontology Functions model as derived_property/aggregation/"
+            "complex_edit/external_query, filling in function_type and definition; do not output IF-THEN "
+            "natural-language formulas\n"
+            "6. Business rules, policies, conditions, and pricing/approval/validation rules (e.g. \"promotional pricing "
+            "rule\") are not entities: never output them as entity or instance, always put them in the logic_rules array\n"
+            "7. Enumerated values, tiers, grades and stage labels of a property (e.g. \"Tier A\", the overdue stages "
+            "\"M0\" and \"M1\", \"Series A\") are neither concepts nor named instances: do not create an entity or "
+            "instance for them, list them as values of a property of their concept\n\n"
+            f"Document:\n\n{text}"
         )},
     ]
 
@@ -77,7 +83,7 @@ def normalize_extracted_ontology(parsed: Any) -> dict:
         seen_names[key] = name
         entity["name_cn"] = name
         if not entity.get("description"):
-            entity["description"] = f"文档中的概念：{name}"
+            entity["description"] = name
         entities.append(entity)
 
     entity_names = set(seen_names.values())
@@ -217,26 +223,28 @@ def resolve_entities(
         )
         if existing_group:
             entity_list += "\n" + "\n".join(
-                f"- [已存在] {e['name_cn']}: {(e.get('description') or '').strip()[:100]}"
+                f"- [EXISTING] {e['name_cn']}: {(e.get('description') or '').strip()[:100]}"
                 for e in existing_group
             )
         incremental_rule = (
-            "\n标记为 [已存在] 的实体是本体里已经发布的规范实体：如果某个未标记的新实体与其属于"
-            "同一概念，该簇的 canonical 必须使用 [已存在] 实体的名字（去掉标记），绝不能改名或"
-            "另选一个新名字。"
+            "\nEntities marked [EXISTING] are canonical entities already published in the ontology: if an unmarked new "
+            "entity is the same concept as one of them, the canonical of that cluster must be the name of the [EXISTING] "
+            "entity (without the marker); never rename it or choose another name."
             if existing_group else ""
         )
         system_prompt = (
-            f"你是实体消歧专家。下面是同一类型（{etype or '未分类'}）从文档中提取的实体，"
-            "其中部分可能是同一概念的不同写法（如全称/简称、中英文并列、别名）。请聚类："
-            "每个输入名称必须出现在且仅出现在一个簇的 aliases 中；确实不同的概念各自单独成簇；"
-            "结合描述判断，不要仅凭字面相似合并不同概念；canonical 取信息最完整、无歧义的写法。"
+            f"You are an entity resolution expert. Below are entities of the same type ({etype or 'uncategorized'}) "
+            "extracted from documents; some may be different spellings of the same concept (full name/abbreviation, "
+            "the same name in two languages, aliases). Cluster them: every input name must appear in the aliases of "
+            "exactly one cluster; concepts that really differ each get their own cluster; judge from the descriptions and "
+            "do not merge different concepts only because they look alike. canonical is the most complete and "
+            "unambiguous spelling, copied exactly from the input names, never translated or rewritten."
             f"{incremental_rule}\n\n"
-            '只返回 JSON：{"clusters": [{"canonical": "规范名", "aliases": ["写法1", "写法2"]}]}'
+            'Return JSON only: {"clusters": [{"canonical": "canonical name", "aliases": ["spelling 1", "spelling 2"]}]}'
         )
         messages = [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"实体列表：\n{entity_list}"},
+            {"role": "user", "content": f"Entities:\n{entity_list}"},
         ]
         try:
             parsed = _parse_response(_call_llm(provider, api_key, api_base, model_name, messages))
@@ -346,27 +354,28 @@ def infer_relations(entities: list, existing_relations: list, text: str,
     }
 
     system_prompt = (
-        "你是本体关系补全专家。给定已提取实体列表和原始文档，找出实体间遗漏的层级和关联关系。\n\n"
-        "关系类型（只能使用以下类型，全部英文大写）：\n"
-        "  IS-A、PART-OF、INSTANCE-OF、SUPPLIES、STORES、PROCESSES、TREATS、CAUSES、"
-        "TRIGGERS、DEPENDS_ON、PRODUCES、HAS_STATUS、GOVERNED_BY、ASSIGNED_TO\n\n"
-        "重点寻找：\n"
-        "1. IS-A：A 是 B 的一种（如 销售费用 IS-A 费用）\n"
-        "2. PART-OF：A 是 B 的组成部分（如 流动资产 PART-OF 资产）\n"
-        "3. INSTANCE-OF：A 是 B 的具体实例（如 华为供应链 INSTANCE-OF S级战略客户）\n"
-        "4. TRIGGERS：A 触发或发起 B（如 采购申请 TRIGGERS 采购订单）\n"
-        "5. DEPENDS_ON：A 依赖 B（如 出货 DEPENDS_ON 库存）\n\n"
-        "要求：\n"
-        "- 禁止使用\"关联\"等模糊中文关系类型，必须从上方列表中选择语义明确的英文类型\n"
-        "- 只输出新发现的关系，不要重复已有关系\n"
-        "- source 和 target 必须是实体列表中的 name_cn\n"
-        "- 每对实体最多一条关系\n"
-        "- 至少找 15 条，最多 50 条\n\n"
-        '返回 JSON（不要有其他文字）：{"relations": [{"source": "A", "target": "B", "type": "IS-A", "confidence": 0.85}]}'
+        "You complete the relations of an ontology. Given the extracted entities and the original document, find the "
+        "hierarchical and semantic relations between entities that were missed.\n\n"
+        "Relation types (use only these, in upper case):\n"
+        "  IS-A, PART-OF, INSTANCE-OF, SUPPLIES, STORES, PROCESSES, TREATS, CAUSES, "
+        "TRIGGERS, DEPENDS_ON, PRODUCES, HAS_STATUS, GOVERNED_BY, ASSIGNED_TO\n\n"
+        "Look in particular for:\n"
+        "1. IS-A: A is a kind of B (e.g. selling expenses IS-A expense)\n"
+        "2. PART-OF: A is a component of B (e.g. current assets PART-OF assets)\n"
+        "3. INSTANCE-OF: A is a specific instance of B (e.g. Acme Corp INSTANCE-OF strategic customer)\n"
+        "4. TRIGGERS: A triggers or starts B (e.g. purchase request TRIGGERS purchase order)\n"
+        "5. DEPENDS_ON: A depends on B (e.g. shipment DEPENDS_ON stock)\n\n"
+        "Requirements:\n"
+        "- Never use vague relation types such as \"related_to\" or \"关联\"; choose a type from the list above\n"
+        "- Output only newly found relations, do not repeat existing ones\n"
+        "- source and target must be names from the entity list, copied exactly and never translated\n"
+        "- At most one relation per pair of entities\n"
+        "- Aim for at least 15 relations, at most 50\n\n"
+        'Return JSON only: {"relations": [{"source": "A", "target": "B", "type": "IS-A", "confidence": 0.85}]}'
     )
     user_msg = (
-        f"已提取实体：\n{entity_lines}\n\n"
-        f"文档节选：\n{text[:4000]}"
+        f"Extracted entities:\n{entity_lines}\n\n"
+        f"Document excerpt:\n{text[:4000]}"
     )
 
     try:
@@ -402,18 +411,20 @@ def summarize_entity(
     api_base = model_config.get("api_base")
 
     system_prompt = (
-        f"为本体实体「{name}」生成知识图谱画像。\n\n"
-        f"已知描述：{description or '（无）'}\n\n"
-        f"该实体在图中的已知关系：\n{relations_text or '（无）'}\n\n"
-        "基于以上信息写一段2-3段的事实性综合描述；如信息有冲突，优先采用更具体的说法；"
-        "提炼3-5条可溯源到上述描述/关系的原子关键事实；不要编造描述和关系之外没有支持的事实；"
-        "时间范围用 YYYY 或 YYYY-MM 格式，没有明确时间信息就填 \"unknown\"。\n\n"
-        '只返回 JSON：{"summary": "...", "key_facts": ["...", "..."], '
+        f"Write the knowledge graph profile of the ontology entity \"{name}\".\n\n"
+        f"Known description: {description or '(none)'}\n\n"
+        f"Known relations of the entity in the graph:\n{relations_text or '(none)'}\n\n"
+        "From this information write a factual summary of 2-3 paragraphs; when statements conflict, prefer the more "
+        "specific one. Extract 3-5 atomic key facts that can be traced back to the description or relations above. Do not "
+        "invent facts that they do not support. Use YYYY or YYYY-MM for the time range, or \"unknown\" when no explicit "
+        "time is given.\n\n"
+        f"{output_language_rule('entity name and description')}\n\n"
+        'Return JSON only: {"summary": "...", "key_facts": ["...", "..."], '
         '"time_range": {"start": "...", "end": "..."}}'
     )
     messages = [
         {"role": "system", "content": system_prompt},
-        {"role": "user", "content": f"实体：{name}"},
+        {"role": "user", "content": f"Entity: {name}"},
     ]
     try:
         parsed = _parse_response(_call_llm(provider, api_key, api_base, model_name, messages))

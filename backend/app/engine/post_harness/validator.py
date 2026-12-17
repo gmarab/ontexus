@@ -24,6 +24,8 @@ class Severity(str, Enum):
 
 @dataclass
 class ValidationIssue:
+    """`message` is an English fallback: the UI translates `code`, filling the
+    text with the values in `location` (see `extract.issue` in the locales)."""
     severity: Severity
     code: str
     message: str
@@ -64,10 +66,10 @@ class ValidationReport:
         if fatals:
             return f"[FATAL] {fatals[0].message}"
         if errors:
-            msgs = "；".join(i.message for i in errors[:3])
-            suffix = f"（共 {len(errors)} 个错误）" if len(errors) > 3 else ""
+            msgs = "; ".join(i.message for i in errors[:3])
+            suffix = f" ({len(errors)} errors in total)" if len(errors) > 3 else ""
             return msgs + suffix
-        return "校验通过"
+        return "Validation passed"
 
 
 class PostHarnessValidator:
@@ -99,20 +101,20 @@ class PostHarnessValidator:
     # ── 1. Structure ────────────────────────────────────────────────────────
     def _structure_check(self, data: dict, report: ValidationReport):
         if not isinstance(data, dict):
-            report.add(Severity.FATAL, "INVALID_STRUCTURE", "LLM 输出不是合法的 JSON 对象")
+            report.add(Severity.FATAL, "INVALID_STRUCTURE", "The LLM output is not a valid JSON object")
             return
         entities = data.get("entities")
         if not isinstance(entities, list):
-            report.add(Severity.FATAL, "MISSING_ENTITIES", "缺少 entities 字段或类型错误（应为数组）")
+            report.add(Severity.FATAL, "MISSING_ENTITIES", "The entities field is missing or is not an array")
             return
         if len(entities) == 0:
             report.add(Severity.FATAL, "EMPTY_ENTITIES",
-                       "entities 数组为空，LLM 未提取到任何实体，建议检查 Prompt 或文档内容")
+                       "The LLM extracted no entities: check the prompt or the document content")
         for field_name in ("relations", "logic_rules", "actions"):
             val = data.get(field_name)
             if val is not None and not isinstance(val, list):
                 report.add(Severity.ERROR, f"INVALID_{field_name.upper()}",
-                           f"{field_name} 字段类型错误，应为数组")
+                           f"The {field_name} field must be an array")
 
     # ── 2. Required fields ──────────────────────────────────────────────────
     def _field_check(self, data: dict, report: ValidationReport):
@@ -122,14 +124,14 @@ class PostHarnessValidator:
             name = e.get("name_cn") or f"#{i}"
             if not e.get("name_cn"):
                 report.add(Severity.ERROR, "ENTITY_MISSING_NAME",
-                           f"实体 #{i} 缺少 name_cn", {"index": i})
+                           f"Entity #{i} has no name_cn", {"index": i})
             if not e.get("type"):
                 report.add(Severity.ERROR, "ENTITY_MISSING_TYPE",
-                           f"实体「{name}」缺少 type", {"name": name})
+                           f'Entity "{name}" has no type', {"name": name})
             props = e.get("properties") or {}
             if not isinstance(props, dict) or len(props) == 0:
                 report.add(Severity.WARNING, "ENTITY_MISSING_PROPS",
-                           f"实体「{name}」的 properties 为空", {"name": name})
+                           f'Entity "{name}" has no properties', {"name": name})
 
         for i, r in enumerate(data.get("relations", [])):
             if not isinstance(r, dict):
@@ -137,19 +139,19 @@ class PostHarnessValidator:
             for fn in ("source", "target", "type"):
                 if not r.get(fn):
                     report.add(Severity.ERROR, f"RELATION_MISSING_{fn.upper()}",
-                               f"关系 #{i} 缺少 {fn}", {"index": i})
+                               f"Relation #{i} has no {fn}", {"index": i})
 
         for i, rule in enumerate(data.get("logic_rules", [])):
             if not isinstance(rule, dict):
                 continue
             if not rule.get("name_cn"):
                 report.add(Severity.ERROR, "LOGIC_MISSING_NAME",
-                           f"逻辑规则 #{i} 缺少 name_cn", {"index": i})
+                           f"Logic rule #{i} has no name_cn", {"index": i})
             linked = rule.get("linked_entities") or []
             if not linked:
                 name = rule.get("name_cn", f"#{i}")
                 report.add(Severity.WARNING, "LOGIC_NO_LINKED_ENTITIES",
-                           f"逻辑规则「{name}」的 linked_entities 为空，双向关联将缺失", {"name": name})
+                           f'Logic rule "{name}" has no linked_entities', {"name": name})
 
         for i, action in enumerate(data.get("actions", [])):
             if not isinstance(action, dict):
@@ -157,13 +159,13 @@ class PostHarnessValidator:
             name = action.get("name_cn", f"#{i}")
             if not action.get("name_cn"):
                 report.add(Severity.ERROR, "ACTION_MISSING_NAME",
-                           f"动作 #{i} 缺少 name_cn", {"index": i})
+                           f"Action #{i} has no name_cn", {"index": i})
             if not (action.get("linked_logic_names") or action.get("linked_logic_ids")):
                 report.add(Severity.WARNING, "ACTION_NO_LOGIC_LINK",
-                           f"动作「{name}」未关联任何逻辑规则", {"name": name})
+                           f'Action "{name}" is not linked to any logic rule', {"name": name})
             if not action.get("rules"):
                 report.add(Severity.WARNING, "ACTION_NO_RULES",
-                           f"动作「{name}」缺少 rules（对本体的编辑操作）", {"name": name})
+                           f'Action "{name}" has no rules (edits to apply to the ontology)', {"name": name})
 
     # ── 3. Reference integrity ──────────────────────────────────────────────
     def _reference_check(self, data: dict, report: ValidationReport):
@@ -178,7 +180,7 @@ class PostHarnessValidator:
                 val = r.get(field_name)
                 if val and val not in entity_names:
                     report.add(Severity.ERROR, f"BROKEN_REF_{direction.upper()}",
-                               f"关系 #{i} 的 {field_name}「{val}」不存在于 entities",
+                               f'Relation #{i}: {field_name} "{val}" is not in entities',
                                {"index": i, "missing": val})
 
     # ── 4. Deduplication (mutates data in-place) ────────────────────────────
@@ -192,7 +194,7 @@ class PostHarnessValidator:
             key = (e.get("name_cn"), e.get("type"))
             if key in seen_ents:
                 report.add(Severity.WARNING, "ENTITY_DUPLICATE",
-                           f"实体「{key[0]}」(type={key[1]}) 重复，自动保留第一条",
+                           f'Duplicate entity "{key[0]}" (type={key[1]}): only the first one was kept',
                            {"name_cn": key[0], "type": key[1]})
             else:
                 seen_ents.add(key)
@@ -208,7 +210,8 @@ class PostHarnessValidator:
             key = (r.get("source"), r.get("type"), r.get("target"))
             if key in seen_rels:
                 report.add(Severity.WARNING, "RELATION_DUPLICATE",
-                           f"关系 ({key[0]})-[{key[1]}]→({key[2]}) 重复，自动去重")
+                           f"Duplicate relation ({key[0]})-[{key[1]}]→({key[2]}): removed",
+                           {"source": key[0], "type": key[1], "target": key[2]})
             else:
                 seen_rels.add(key)
                 new_rels.append(r)
@@ -222,7 +225,7 @@ class PostHarnessValidator:
             name = e.get("name_cn") or ""
             if name and _looks_like_instance_id(name):
                 report.add(Severity.WARNING, "ENTITY_LOOKS_LIKE_INSTANCE",
-                           f"实体「{name}」形似具体记录编号，应作为 instance 而非概念 entity",
+                           f'Entity "{name}" looks like a record identifier: it should be an instance, not a concept',
                            {"name_cn": name})
 
     # ── 6. Structural shape check on Action components ─────────────────────
@@ -237,7 +240,7 @@ class PostHarnessValidator:
                 if val is not None and not isinstance(val, list):
                     report.add(
                         Severity.ERROR, "ACTION_MALFORMED_FIELD",
-                        f"动作「{name}」的 {field_name} 必须是数组",
+                        f'Action "{name}": {field_name} must be an array',
                         {"name": name, "field": field_name},
                     )
 
@@ -261,7 +264,7 @@ class PostHarnessValidator:
                 if ent and ent not in entity_names:
                     report.add(
                         Severity.WARNING, "LOGIC_BROKEN_ENTITY_REF",
-                        f"逻辑规则「{rname}」的 linked_entities 中「{ent}」不存在于 entities",
+                        f'Logic rule "{rname}": linked entity "{ent}" is not in entities',
                         {"rule": rname, "missing": ent},
                     )
 
@@ -273,14 +276,14 @@ class PostHarnessValidator:
                 if ent and ent not in entity_names:
                     report.add(
                         Severity.WARNING, "ACTION_BROKEN_ENTITY_REF",
-                        f"动作「{aname}」的 linked_entities 中「{ent}」不存在于 entities",
+                        f'Action "{aname}": linked entity "{ent}" is not in entities',
                         {"action": aname, "missing": ent},
                     )
             for lname in action.get("linked_logic_names", []):
                 if lname and lname not in logic_names:
                     report.add(
                         Severity.WARNING, "ACTION_BROKEN_LOGIC_REF",
-                        f"动作「{aname}」的 linked_logic_names 中「{lname}」不存在于 logic_rules",
+                        f'Action "{aname}": linked logic rule "{lname}" is not in logic_rules',
                         {"action": aname, "missing": lname},
                     )
 
@@ -295,8 +298,9 @@ class PostHarnessValidator:
             if etype and etype not in allowed_types:
                 custom_count += 1
                 report.add(Severity.INFO, "UNKNOWN_ENTITY_TYPE",
-                           f"实体「{e.get('name_cn', '?')}」的 type「{etype}」不在预设白名单",
+                           f'Entity "{e.get("name_cn", "?")}": type "{etype}" is not one of the preset types',
                            {"name_cn": e.get("name_cn"), "type": etype})
         if total > 0 and custom_count / total > 0.5:
             report.add(Severity.WARNING, "HIGH_CUSTOM_TYPE_RATIO",
-                       f"{custom_count}/{total} 个实体使用了非预设 type，建议更新 Prompt 的类型定义")
+                       f"{custom_count}/{total} entities use a type that is not preset: consider updating the prompt",
+                       {"custom": custom_count, "total": total})

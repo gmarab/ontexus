@@ -7,6 +7,7 @@ import { ontologyApi } from '@/api/ontologies'
 import ConfidenceBar from '@/components/ConfidenceBar'
 import { ArrowLeft, Pencil, Trash2, Save, X, Plus, Check } from 'lucide-react'
 import type { Action, Entity, LogicRule } from '@/types/ontology'
+import { dateLocale } from '@/utils/valueLabels'
 
 /** One JSON-array field of an Action's four Palantir components, edited as
  * raw JSON text (consistent with V2DefinitionEditor's pattern elsewhere in
@@ -98,7 +99,7 @@ function ChipEditor({
 }
 
 export default function ActionDetailPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { id: oid, aid } = useParams<{ id: string; aid: string }>()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -219,7 +220,7 @@ export default function ActionDetailPage() {
     updateMut.mutate({ linked_logic_ids: next })
   }
 
-  const formatDate = (s: string) => new Date(s).toLocaleString('zh-CN')
+  const formatDate = (s: string) => new Date(s).toLocaleString(dateLocale(i18n.language))
 
   return (
     <div className="space-y-6">

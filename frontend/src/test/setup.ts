@@ -8,7 +8,8 @@ process.env.TZ = 'UTC'
 // jsdom 27 under Node 26 exposes empty `localStorage` getters (both on
 // globalThis and window) that yield undefined, which breaks modules that read
 // storage at import time (i18n).  Install a deterministic in-memory Storage.
-const storageMap = new Map<string, string>()
+// The suite asserts the Chinese copy, so pin it instead of the app default (Italian).
+const storageMap = new Map<string, string>([['lang', 'zh']])
 const memoryStorage: Storage = {
   getItem: (k) => storageMap.get(k) ?? null,
   setItem: (k, v) => { storageMap.set(k, String(v)) },

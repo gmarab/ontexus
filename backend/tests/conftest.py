@@ -12,6 +12,8 @@ from sqlalchemy.orm import sessionmaker
 _app_db_fd, _app_db_path = tempfile.mkstemp(prefix="ontexus_app_", suffix=".db")
 os.close(_app_db_fd)
 os.environ["DATABASE_URL"] = f"sqlite:///{_app_db_path}"
+# The suite asserts the Chinese messages, so pin them instead of the app default.
+os.environ["DEFAULT_LANGUAGE"] = "zh"
 
 from app.main import app  # noqa: E402
 from app.database import Base, engine as app_engine  # noqa: E402

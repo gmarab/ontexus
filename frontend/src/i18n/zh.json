@@ -198,6 +198,44 @@
     "quality_perfect": "完美通过",
     "no_issues": "未发现任何问题",
     "issues_count": "{{count}} 个问题",
+    "severity": {
+      "fatal": "致命",
+      "error": "错误",
+      "warning": "警告",
+      "info": "提示"
+    },
+    "issue": {
+      "INVALID_STRUCTURE": "LLM 输出不是合法的 JSON 对象",
+      "MISSING_ENTITIES": "缺少 entities 字段或类型错误（应为数组）",
+      "EMPTY_ENTITIES": "entities 数组为空，LLM 未提取到任何实体，建议检查 Prompt 或文档内容",
+      "INVALID_RELATIONS": "relations 字段类型错误，应为数组",
+      "INVALID_LOGIC_RULES": "logic_rules 字段类型错误，应为数组",
+      "INVALID_ACTIONS": "actions 字段类型错误，应为数组",
+      "ENTITY_MISSING_NAME": "实体 #{{index}} 缺少 name_cn",
+      "ENTITY_MISSING_TYPE": "实体「{{name}}」缺少 type",
+      "ENTITY_MISSING_PROPS": "实体「{{name}}」的 properties 为空",
+      "RELATION_MISSING_SOURCE": "关系 #{{index}} 缺少 source",
+      "RELATION_MISSING_TARGET": "关系 #{{index}} 缺少 target",
+      "RELATION_MISSING_TYPE": "关系 #{{index}} 缺少 type",
+      "LOGIC_MISSING_NAME": "逻辑规则 #{{index}} 缺少 name_cn",
+      "LOGIC_NO_LINKED_ENTITIES": "逻辑规则「{{name}}」的 linked_entities 为空，双向关联将缺失",
+      "ACTION_MISSING_NAME": "动作 #{{index}} 缺少 name_cn",
+      "ACTION_NO_LOGIC_LINK": "动作「{{name}}」未关联任何逻辑规则",
+      "ACTION_NO_RULES": "动作「{{name}}」缺少 rules（对本体的编辑操作）",
+      "BROKEN_REF_SOURCE": "关系 #{{index}} 的 source「{{missing}}」不存在于 entities",
+      "BROKEN_REF_TARGET": "关系 #{{index}} 的 target「{{missing}}」不存在于 entities",
+      "ENTITY_DUPLICATE": "实体「{{name_cn}}」(type={{type}}) 重复，自动保留第一条",
+      "RELATION_DUPLICATE": "关系 ({{source}})-[{{type}}]→({{target}}) 重复，自动去重",
+      "RELATION_DUPLICATE_generic": "存在重复关系，已自动去重",
+      "ENTITY_LOOKS_LIKE_INSTANCE": "实体「{{name_cn}}」形似具体记录编号，应作为 instance 而非概念 entity",
+      "ACTION_MALFORMED_FIELD": "动作「{{name}}」的 {{field}} 必须是数组",
+      "LOGIC_BROKEN_ENTITY_REF": "逻辑规则「{{rule}}」的 linked_entities 中「{{missing}}」不存在于 entities",
+      "ACTION_BROKEN_ENTITY_REF": "动作「{{action}}」的 linked_entities 中「{{missing}}」不存在于 entities",
+      "ACTION_BROKEN_LOGIC_REF": "动作「{{action}}」的 linked_logic_names 中「{{missing}}」不存在于 logic_rules",
+      "UNKNOWN_ENTITY_TYPE": "实体「{{name_cn}}」的 type「{{type}}」不在预设白名单",
+      "HIGH_CUSTOM_TYPE_RATIO": "{{custom}}/{{total}} 个实体使用了非预设 type，建议更新 Prompt 的类型定义",
+      "HIGH_CUSTOM_TYPE_RATIO_generic": "超过一半的实体使用了非预设 type，建议更新 Prompt 的类型定义"
+    },
     "stage_queued": "排队中",
     "stage_loading": "加载文件",
     "stage_llm": "LLM 提取",
@@ -402,7 +440,13 @@
       "mcp_tools": "MCP 工具",
       "release": "本体发布版本",
       "select_mcp_tools": "选择 MCP 工具…",
-      "select_release": "选择本体发布版本…"
+      "select_release": "选择本体发布版本…",
+      "errors": {
+        "AGENTS_TOOLS_VALIDATION_FAILED": "您没有所选工具所需的本体数据权限",
+        "AGENTS_TOOLS_SELECTION_INVALID": "部分所选工具在该本体中已不可用",
+        "AGENTS_BINDING_ONTOLOGY_UNAVAILABLE": "无法访问所选本体",
+        "MODEL_VERSION_UNAVAILABLE": "所选模型不可用"
+      }
     },
     "detail": {
       "back": "返回智能体",
@@ -607,6 +651,8 @@
       "catalog_limit_placeholder": "不限制",
       "catalog_limit_note": "本体逻辑规则/动作过多时，按此数量截断，超出显式勾选的工具不受影响",
       "select_ontology": "选择要绑定的已发布本体…",
+      "unpublished_option": "未发布",
+      "unpublished_warning": "该本体尚未发布：在其页面发布之前，智能体无法读取其内容。",
       "picker_note": "每个 Agent 仅能绑定一个已发布本体；绑定后默认启用全部工具类别，如需更换请先解绑",
       "unbind": "解绑",
       "no_external_connections": "暂无可绑定的已激活连接，请先在工具连接管理中配置并激活",
@@ -616,7 +662,9 @@
       "unbind_failed": "解绑失败",
       "bound_mcp_tool": "已绑定工具",
       "entity_search_depth": "实体搜索深度",
-      "entity_search_depth_note": "实体关系遍历工具单次调用最多可跳转的关系跳数，默认 10。数值越大搜索范围越广，但耗时更长、消耗上下文更多"
+      "entity_search_depth_note": "实体关系遍历工具单次调用最多可跳转的关系跳数，默认 10。数值越大搜索范围越广，但耗时更长、消耗上下文更多",
+      "max_tool_rounds": "工具调用轮数上限",
+      "max_tool_rounds_hint": "最多支持 {{min}}-{{max}} 轮工具调用；超过后本轮对话会以 TOOL_ROUND_LIMIT 结束"
     }
   },
   "mcp": {
@@ -724,6 +772,16 @@
   "settings": {
     "title": "设置",
     "rules": "置信度规则",
+    "rule_label": {
+      "confidence_entity_min": "实体最低置信度",
+      "confidence_logic_min": "逻辑规则最低置信度",
+      "confidence_action_min": "动作最低置信度",
+      "confidence_relation_min": "关系最低置信度",
+      "confidence_high_threshold": "高置信度阈值",
+      "confidence_medium_threshold": "中置信度阈值",
+      "confidence_low_threshold": "低置信度阈值",
+      "confidence_display_dashed_below": "低于此值显示虚线边"
+    },
     "tab_extraction": "规则列表",
     "tab_users": "用户管理",
     "account": "账户管理",
@@ -1315,7 +1373,8 @@
     "loading_connections": "正在加载连接...",
     "loading_resources": "正在加载数据表...",
     "no_saved_connections": "请先在数据连接中创建数据库连接",
-    "resources_failed": "无法发现数据表"
+    "resources_failed": "无法发现数据表",
+    "unsupported_source": "This source is unsupported in Builder. Use File Upload in Builder and manage external connections in Data Connections."
   },
   "outputInspector": {
     "output_type_label": "输出类型",
@@ -1576,5 +1635,28 @@
     "error_SOURCE_CAPABILITY_REQUIRED": "你没有管理该来源的权限。",
     "error_SOURCE_NOT_FOUND": "来源不存在或你无权访问。",
     "error_generic": "操作失败，请检查输入后重试。"
+  },
+  "values": {
+    "web_search": "网页查询",
+    "supply_chain": "供应链",
+    "procurement": "采购",
+    "finance": "财务",
+    "healthcare": "医疗",
+    "banking": "金融",
+    "legal": "法律",
+    "education": "教育",
+    "technology": "科技",
+    "manufacturing": "制造",
+    "energy": "能源",
+    "general": "通用",
+    "other": "其他",
+    "vlm_extraction": "VLM提取",
+    "structured_extraction": "结构化提取",
+    "wide_table_analysis": "宽表分析",
+    "ocr_extraction": "OCR文字提取",
+    "related_to": "关联",
+    "supplies": "供应",
+    "stores": "存储",
+    "processes": "处理"
   }
 }

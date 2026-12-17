@@ -77,8 +77,8 @@ await page.click('button:has-text("开始提取")')
 await wait(500)
 await shot(page, '05_extraction_panel_open')
 
-// Select 供应链本体提取 prompt
-await page.locator('select').nth(0).selectOption({ label: '供应链本体提取 (供应链)' })
+// Select Supply Chain Ontology Extraction prompt
+await page.locator('select').nth(0).selectOption({ label: 'Supply Chain Ontology Extraction (供应链)' })
 await wait(300)
 await shot(page, '06_prompt_selected')
 

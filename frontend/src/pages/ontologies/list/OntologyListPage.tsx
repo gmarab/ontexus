@@ -7,6 +7,7 @@ import StatusBadge from '@/components/StatusBadge'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import type { OntologyListItem } from '@/types/ontology'
 import { X, Plus } from 'lucide-react'
+import { dateLocale, valueLabel } from '@/utils/valueLabels'
 
 const EMPTY_ITEMS: OntologyListItem[] = []
 
@@ -210,7 +211,7 @@ export default function OntologyListPage() {
                 </td>
                 <td className="px-4 py-3 font-mono text-xs text-gray-400" title={o.id}>{o.id.slice(0, 8)}</td>
                 <td className="px-4 py-3 font-medium truncate" title={o.name}>{o.name}</td>
-                <td className="px-4 py-3 text-gray-500 truncate" title={o.domain}>{o.domain}</td>
+                <td className="px-4 py-3 text-gray-500 truncate" title={valueLabel(t, o.domain)}>{valueLabel(t, o.domain)}</td>
                 <td className="px-4 py-3">
                   {o.build_mode === 'pipeline_mapping'
                     ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-blue-50 border border-blue-200 text-blue-700 whitespace-nowrap">🔄 Pipeline</span>
@@ -220,7 +221,7 @@ export default function OntologyListPage() {
                 <td className="px-4 py-3 text-gray-500 font-mono text-xs">{o.entity_count ?? 0}</td>
                 <td className="px-4 py-3 text-gray-500 font-mono text-xs">{o.relation_count ?? 0}</td>
                 <td className="px-4 py-3"><StatusBadge status={o.status} /></td>
-                <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">{new Date(o.created_at).toLocaleDateString(i18n.language === 'zh' ? 'zh-CN' : 'en-US')}</td>
+                <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">{new Date(o.created_at).toLocaleDateString(dateLocale(i18n.language))}</td>
                 <td className="px-4 py-3 space-x-3 whitespace-nowrap">
                   <button onClick={() => navigate(`/ontologies/${o.id}`)}
                     className="text-blue-600 hover:underline text-xs">{t('ontology.view')}</button>

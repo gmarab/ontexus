@@ -12,6 +12,7 @@ import ActionsTab from './tabs/ActionsTab'
 import AuditTab from './tabs/AuditTab'
 import CuratedDatasetsTab from './tabs/CuratedDatasetsTab'
 import OntologyPublicationPanel from './OntologyPublicationPanel'
+import { valueLabel } from '@/utils/valueLabels'
 
 
 const GraphTab = lazy(() => import('./tabs/GraphTabV2'))
@@ -109,7 +110,7 @@ export default function OntologyDetailPage() {
         <button onClick={() => navigate('/ontologies')} className="text-gray-500 hover:text-black text-sm">{t('ontology.back')}</button>
         <h2 className="text-xl font-semibold">{ontology.name}</h2>
         <StatusBadge status={status} />
-        <span className="text-gray-400 text-sm">{ontology.domain} · {ontology.version}</span>
+        <span className="text-gray-400 text-sm">{valueLabel(t, ontology.domain)} · {ontology.version}</span>
       </div>
 
       <div className="mb-6">

@@ -5,6 +5,8 @@ import re
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
+from app.i18n import tr
+
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
@@ -30,7 +32,7 @@ class CronService:
     def parse_cron(self, expression: str) -> dict:
         """将 cron 表达式解析为 Celery crontab 参数字典"""
         if not self.validate_cron(expression):
-            raise ValueError(f"无效的 cron 表达式：{expression}")
+            raise ValueError(tr("cron.invalid_expression", expression=expression))
         parts = expression.strip().split()
         return {
             "minute": parts[0],
@@ -95,19 +97,19 @@ class CronService:
     def describe_cron(self, expression: str) -> str:
         """将 cron 表达式转换为人类可读描述"""
         if not self.validate_cron(expression):
-            return "无效的 cron 表达式"
+            return tr("cron.invalid")
         parts = expression.strip().split()
         minute, hour, dom, month, dow = parts
 
         if expression.strip() == "* * * * *":
-            return "每分钟"
+            return tr("cron.every_minute")
         if minute.startswith("*/"):
             n = minute[2:]
-            return f"每 {n} 分钟"
+            return tr("cron.every_n_minutes", n=n)
         if minute == "0" and dom == "*" and month == "*" and dow == "*":
             if hour == "*":
-                return "每小时整点"
+                return tr("cron.hourly")
             if hour == "8":
-                return "每天 08:00"
-            return f"每天 {hour}:00"
-        return f"按计划执行 ({expression.strip()})"
+                return tr("cron.daily", time="08:00")
+            return tr("cron.daily", time=f"{hour}:00")
+        return tr("cron.custom", expression=expression.strip())

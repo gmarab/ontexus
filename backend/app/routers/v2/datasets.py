@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.deps import get_current_user, require_editor
+from app.i18n import tr
 from app.models.user import User
 from app.routers.v2.source_access import source_http_error
 from app.services.source_access import SourceAccessDenied, grant_creator, readable_dataset_ids, require_dataset
@@ -54,7 +55,7 @@ async def _read_upload_bounded(
         if not chunk:
             break
         if len(content) + len(chunk) > max_bytes:
-            raise HTTPException(status_code=413, detail=error_detail or "文件超过大小限制")
+            raise HTTPException(status_code=413, detail=error_detail or tr("file.too_large_generic"))
         content.extend(chunk)
     return bytes(content)
 
@@ -70,13 +71,13 @@ async def upload_dataset(file: UploadFile = File(...), db: Session = Depends(get
     ext = (file.filename or "").rsplit(".", 1)[-1].lower()
     allowed = {e.strip() for e in settings.allowed_upload_extensions.split(",") if e.strip()}
     if ext not in allowed:
-        raise HTTPException(400, f"不支持的文件类型: .{ext} (允许: {settings.allowed_upload_extensions})")
+        raise HTTPException(400, tr("file.unsupported_type", ext=ext, allowed=settings.allowed_upload_extensions))
 
     max_upload_bytes = settings.max_upload_mb * 1024 * 1024
     content = await _read_upload_bounded(
         file,
         max_upload_bytes,
-        error_detail=f"文件超过大小限制 {settings.max_upload_mb}MB",
+        error_detail=tr("file.too_large", max_mb=settings.max_upload_mb),
     )
     # 推断 kind
     if ext in ("csv", "xlsx", "xls"):

@@ -1,22 +1,19 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
 import i18n from '@/i18n'
 
+export type Lang = 'it' | 'en' | 'zh'
+
 interface UIState {
-  lang: 'zh' | 'en'
-  setLang: (lang: 'zh' | 'en') => void
+  lang: Lang
+  setLang: (lang: Lang) => void
 }
 
-export const useUIStore = create<UIState>()(
-  persist(
-    set => ({
-      lang: 'zh',
-      setLang: (lang) => {
-        localStorage.setItem('lang', lang)
-        i18n.changeLanguage(lang)
-        set({ lang })
-      },
-    }),
-    { name: 'ui-store' }
-  )
-)
+// i18n reads the persisted `lang` key at startup, so it is the single source of truth.
+export const useUIStore = create<UIState>()(set => ({
+  lang: i18n.language as Lang,
+  setLang: (lang) => {
+    localStorage.setItem('lang', lang)
+    i18n.changeLanguage(lang)
+    set({ lang })
+  },
+}))

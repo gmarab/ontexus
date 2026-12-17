@@ -10,6 +10,7 @@ import curatedApi from '@/api/v2/curated'
 import type { CuratedDataset } from '@/api/v2/curated'
 import CuratedDetailPanel from './CuratedDetailPanel'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import { valueLabel } from '@/utils/valueLabels'
 
 interface Row {
   pipelineId: string
@@ -214,7 +215,7 @@ export default function StructuredDataPage() {
                   <td className="px-4 py-3 font-medium text-gray-800 max-w-[160px] truncate">
                     {row.pipelineName}
                   </td>
-                  <td className="px-4 py-3 text-xs text-gray-500">{row.domain}</td>
+                  <td className="px-4 py-3 text-xs text-gray-500">{valueLabel(t, row.domain)}</td>
                   <td className="px-4 py-3 text-xs text-gray-700 max-w-[200px] truncate" title={row.curatedName}>
                     {row.curatedName}
                   </td>

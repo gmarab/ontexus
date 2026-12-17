@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from app.database import SessionLocal
 from app.deps import get_current_user, require_admin, require_editor
+from app.i18n import tr
 from app.models.user import User
 from app.models.v2.pipeline import Pipeline, PipelineRun, PipelineVersion
 from app.routers.v2.source_access import source_http_error
@@ -197,7 +198,7 @@ def create_pipeline(body: PipelineCreate, db: Session = Depends(get_db), current
         Pipeline.domain == body.domain,
     ).first()
     if existing:
-        raise HTTPException(400, "已存在同名 Pipeline，请更换名称。")
+        raise HTTPException(400, tr("pipeline.duplicate_name"))
 
     # 从 definition 推断 route，如无法推断默认为 'A'
     inferred_route = body.route
@@ -328,7 +329,7 @@ def validate_pipeline(pipeline_id: str, db: Session = Depends(get_db), pl: Pipel
         })
 
     if not nodes:
-        errors.append({"node_id": "", "severity": "error", "message": "Pipeline 至少需要一个节点。"})
+        errors.append({"node_id": "", "severity": "error", "message": tr("pipeline.no_nodes")})
 
     node_ids = set()
     node_types = {}
@@ -342,9 +343,9 @@ def validate_pipeline(pipeline_id: str, db: Session = Depends(get_db), pl: Pipel
         src = edge.get("source", "")
         tgt = edge.get("target", "")
         if src not in node_ids:
-            errors.append({"node_id": src, "severity": "error", "message": f"边引用了不存在的源节点: {src}"})
+            errors.append({"node_id": src, "severity": "error", "message": tr("pipeline.missing_source", node=src)})
         if tgt not in node_ids:
-            errors.append({"node_id": tgt, "severity": "error", "message": f"边引用了不存在的目标节点: {tgt}"})
+            errors.append({"node_id": tgt, "severity": "error", "message": tr("pipeline.missing_target", node=tgt)})
 
         src_type = node_types.get(src, "")
         tgt_type = node_types.get(tgt, "")
@@ -354,21 +355,21 @@ def validate_pipeline(pipeline_id: str, db: Session = Depends(get_db), pl: Pipel
             errors.append({
                 "node_id": edge.get("id", ""),
                 "severity": "error",
-                "message": "Connector 不能直接连接 Transform，需要经过 Storage。",
+                "message": tr("pipeline.connector_to_transform"),
             })
         # Connector → Output 不允许
         if src_type == "connector" and tgt_type == "output":
             errors.append({
                 "node_id": edge.get("id", ""),
                 "severity": "error",
-                "message": "Connector 不能直接连接 Output。",
+                "message": tr("pipeline.connector_to_output"),
             })
         # Output → anything 不允许
         if src_type == "output":
             errors.append({
                 "node_id": edge.get("id", ""),
                 "severity": "error",
-                "message": "Output 节点不能作为边的起点。",
+                "message": tr("pipeline.output_as_source"),
             })
 
     # 检查是否有至少一条 Connector → Storage → Transform → Output 路径
@@ -378,7 +379,7 @@ def validate_pipeline(pipeline_id: str, db: Session = Depends(get_db), pl: Pipel
         warnings.append({
             "node_id": "",
             "severity": "warning",
-            "message": "存在 Connector 但没有 Output 节点，Pipeline 不会产生输出。",
+            "message": tr("pipeline.no_output"),
         })
 
     return ValidateResult(valid=len(errors) == 0, errors=errors, warnings=warnings)
@@ -392,7 +393,7 @@ def publish_pipeline(pipeline_id: str, db: Session = Depends(get_db), pl: Pipeli
     # 先校验
     validation = validate_pipeline(pipeline_id, db, pl)
     if not validation.valid:
-        raise HTTPException(400, f"Pipeline 校验失败，无法发布: {validation.errors}")
+        raise HTTPException(400, tr("pipeline.publish_invalid", errors="; ".join(e["message"] for e in validation.errors)))
 
     pl.status = "published"
     pl.version = (pl.version or 1) + 1
@@ -454,7 +455,7 @@ def run_pipeline(pipeline_id: str, db: Session = Depends(get_db), pl: Pipeline =
     except Exception as e:
         # Celery/Redis 不可用时立即标记失败，避免 run 永远停在 pending
         run.status = "failed"
-        run.error_log = f"任务派发失败 (Celery/Redis 不可用?): {e}"
+        run.error_log = tr("task.dispatch_failed", reason=e)
         run.finished_at = datetime.now(timezone.utc)
         pl.status = "failed"
         db.commit()

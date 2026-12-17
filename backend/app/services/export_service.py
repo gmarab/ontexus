@@ -6,6 +6,7 @@ import re
 import yaml
 import zipfile
 from sqlalchemy.orm import Session
+from app.i18n import tr
 from app.models.ontology import OntologyProject
 from app.models.entity import Entity
 from app.models.logic import LogicRule
@@ -452,34 +453,39 @@ def export_html(db: Session, ontology_id: str) -> str:
     n_ent = len(data["entities"])
     n_rel = len(data["relations"])
 
+    def _headers(*columns: str) -> str:
+        return "".join(f"<th>{_h(tr(f'export.{column}'))}</th>" for column in columns)
+
+    empty_row = f'<tr><td colspan="4">{tr("export.none")}</td></tr>'
+
     sections = f"""
-<h2>实体 <span class="count">({n_ent})</span></h2>
+<h2>{tr('export.entities')} <span class="count">({n_ent})</span></h2>
 <table>
-<thead><tr><th>中文名</th><th>英文名</th><th>类型</th><th>置信度</th></tr></thead>
-<tbody>{entity_rows or '<tr><td colspan="4">无</td></tr>'}</tbody>
+<thead><tr>{_headers('name', 'name_en', 'type', 'confidence')}</tr></thead>
+<tbody>{entity_rows or empty_row}</tbody>
 </table>
 
-<h2>关系 <span class="count">({n_rel})</span></h2>
+<h2>{tr('export.relations')} <span class="count">({n_rel})</span></h2>
 <table>
-<thead><tr><th>源实体</th><th>目标实体</th><th>关系类型</th><th>置信度</th></tr></thead>
-<tbody>{relation_rows or '<tr><td colspan="4">无</td></tr>'}</tbody>
+<thead><tr>{_headers('source', 'target', 'relation_type', 'confidence')}</tr></thead>
+<tbody>{relation_rows or empty_row}</tbody>
 </table>
 """
 
     if data["logic_rules"]:
         sections += f"""
-<h2>逻辑规则 <span class="count">({len(data['logic_rules'])})</span></h2>
+<h2>{tr('export.logic_rules')} <span class="count">({len(data['logic_rules'])})</span></h2>
 <table>
-<thead><tr><th>中文名</th><th>英文名</th><th>类型</th><th>定义</th><th>置信度</th></tr></thead>
+<thead><tr>{_headers('name', 'name_en', 'type', 'definition', 'confidence')}</tr></thead>
 <tbody>{logic_rows}</tbody>
 </table>
 """
 
     if data["actions"]:
         sections += f"""
-<h2>动作 <span class="count">({len(data['actions'])})</span></h2>
+<h2>{tr('export.actions')} <span class="count">({len(data['actions'])})</span></h2>
 <table>
-<thead><tr><th>中文名</th><th>英文名</th><th>规则</th><th>置信度</th></tr></thead>
+<thead><tr>{_headers('name', 'name_en', 'rules', 'confidence')}</tr></thead>
 <tbody>{action_rows}</tbody>
 </table>
 """

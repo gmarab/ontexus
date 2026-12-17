@@ -105,7 +105,7 @@ async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
   if (sCount >= 1) {
     const promptOpts = await selects.nth(0).locator('option').allTextContents();
-    const supplyChainOpt = promptOpts.find(t => t.includes('供应链本体提取'));
+    const supplyChainOpt = promptOpts.find(t => t.includes('Supply Chain Ontology Extraction'));
     if (supplyChainOpt) {
       await selects.nth(0).selectOption({ label: supplyChainOpt });
       console.log(`  选择 Prompt: ${supplyChainOpt.trim()}`);

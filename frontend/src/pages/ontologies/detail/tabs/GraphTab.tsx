@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ontologyApi } from '@/api/ontologies'
 import cytoscape from 'cytoscape'
 import { ZoomIn, ZoomOut, Maximize2, Search, X } from 'lucide-react'
+import { valueLabel } from '@/utils/valueLabels'
 
 // Entity type → node color
 const TYPE_COLORS: Record<string, string> = {
@@ -198,6 +199,7 @@ export default function GraphTab({ ontologyId }: { ontologyId: string }) {
         ...edges.map((e) => ({
           data: {
             ...e.data,
+            label: valueLabel(t, e.data.label || ''),
             edgeColor: edgeColor(e.data.label || e.data.type || ''),
           }
         })),

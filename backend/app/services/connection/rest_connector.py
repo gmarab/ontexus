@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import logging
 from typing import Any
+from app.i18n import tr
 from app.services.connection.base import ConnectorBase
 from app.services.connection.base import DeltaPage, records_to_delta_page
 from app.schemas.refresh import SourceCursor
@@ -44,7 +45,7 @@ class RestConnector(ConnectorBase):
             try:
                 import httpx
             except ImportError:
-                raise RuntimeError("httpx 未安装, 请执行 pip install httpx")
+                raise RuntimeError(tr("connection.missing_package", package="httpx"))
             auth_cfg = self._config.get("auth", {})
             headers = {}
             if auth_cfg.get("type") == "bearer":

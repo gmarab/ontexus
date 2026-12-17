@@ -1,6 +1,7 @@
 """高级图分析服务 — 邻居探索、最短路径、度统计"""
 from __future__ import annotations
 import logging
+from app.i18n import tr
 from app.services.v2.graph.neo4j_service import Neo4jService
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,7 @@ class GraphAnalyticsService:
                     "length": r.get("path_length", -1),
                     "neo4j_available": True,
                 }
-            return {"path": [], "length": -1, "neo4j_available": True, "message": "两节点间无路径"}
+            return {"path": [], "length": -1, "neo4j_available": True, "message": tr("graph.no_path")}
         except Exception as e:
             logger.warning(f"shortest_path 失败: {e}")
             return {"path": [], "length": -1, "neo4j_available": True, "error": str(e)}

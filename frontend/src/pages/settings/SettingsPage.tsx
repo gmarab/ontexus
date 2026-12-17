@@ -13,7 +13,9 @@ import {
   loadValidationStates,
   saveValidationStates,
   type ExtractionRuleState,
+  ruleText,
 } from '@/utils/extractionRules'
+import { dateLocale, valueLabel } from '@/utils/valueLabels'
 
 type ActiveTab = 'rules' | 'extraction_rules' | 'users' | 'prompts'
 
@@ -229,8 +231,7 @@ export default function SettingsPage() {
             {isLoading ? <p className="text-gray-400">{t('common.loading')}</p> : rules.map(r => (
               <div key={r.rule_key} className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium">{r.rule_label_cn}</p>
-                  <p className="text-xs text-gray-400">{r.rule_label_en}</p>
+                  <p className="text-sm font-medium">{t(`settings.rule_label.${r.rule_key}`, r.rule_label_en)}</p>
                 </div>
                 {r.editable ? (
                   <input
@@ -264,8 +265,8 @@ export default function SettingsPage() {
                 return (
                   <div key={rule.id} className="p-4 flex items-start gap-4">
                     <div className="flex-1">
-                      <p className="text-sm font-medium">{i18n.language === 'zh' ? rule.label_cn : rule.label_en}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">{i18n.language === 'zh' ? rule.description_cn : rule.description_en}</p>
+                      <p className="text-sm font-medium">{ruleText(rule, i18n.language).label}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">{ruleText(rule, i18n.language).description}</p>
                       {rule.has_value && state.enabled && (
                         <div className="flex items-center gap-2 mt-2">
                           <span className="text-xs text-gray-500">
@@ -304,8 +305,8 @@ export default function SettingsPage() {
                 return (
                   <div key={rule.id} className="p-4 flex items-start gap-4">
                     <div className="flex-1">
-                      <p className="text-sm font-medium">{i18n.language === 'zh' ? rule.label_cn : rule.label_en}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">{i18n.language === 'zh' ? rule.description_cn : rule.description_en}</p>
+                      <p className="text-sm font-medium">{ruleText(rule, i18n.language).label}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">{ruleText(rule, i18n.language).description}</p>
                     </div>
                     <button
                       onClick={() => toggleValidationRule(rule.id)}
@@ -345,7 +346,7 @@ export default function SettingsPage() {
             >
               <option value="">{t('settings.all_domains')}</option>
               {['供应链', '法律', '医疗', 'HR', '财务', '教育', '通用', '其他'].map(d => (
-                <option key={d} value={d}>{d}</option>
+                <option key={d} value={d}>{valueLabel(t, d)}</option>
               ))}
             </select>
             <div className="flex-1" />
@@ -401,7 +402,7 @@ export default function SettingsPage() {
                         </td>
                         <td className="px-4 py-3 font-medium text-gray-800 max-w-[200px] truncate">{p.name}</td>
                         <td className="px-4 py-3">
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{p.domain}</span>
+                          <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{valueLabel(t, p.domain)}</span>
                         </td>
                         <td className="px-4 py-3 text-xs text-gray-500">v{p.version}</td>
                         <td className="px-4 py-3 text-right">
@@ -456,7 +457,7 @@ export default function SettingsPage() {
                         className="w-full border rounded-lg px-3 py-2 text-sm"
                       >
                         {['供应链', '法律', '医疗', 'HR', '财务', '教育', '通用', '其他'].map(d => (
-                          <option key={d} value={d}>{d}</option>
+                          <option key={d} value={d}>{valueLabel(t, d)}</option>
                         ))}
                       </select>
                     </div>
@@ -589,7 +590,7 @@ export default function SettingsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-gray-500">
-                        {u.created_at ? new Date(u.created_at).toLocaleDateString(i18n.language === 'zh' ? 'zh-CN' : 'en-US') : '—'}
+                        {u.created_at ? new Date(u.created_at).toLocaleDateString(dateLocale(i18n.language)) : '—'}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">

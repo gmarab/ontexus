@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import zh from './zh.json'
 import en from './en.json'
+import it_ from './it.json'
 
 /** Issue 3 regression: agent workspace UI must be localized in both locales —
  * the detail tabs and the labels every agents page renders through t(). */
@@ -51,6 +52,30 @@ function hasPath(obj: Record<string, unknown>, dotted: string): boolean {
     return undefined
   }, obj) !== undefined
 }
+
+function flatten(obj: object, prefix = ''): Record<string, string> {
+  return Object.entries(obj).reduce<Record<string, string>>((acc, [k, v]) => (
+    typeof v === 'object' ? { ...acc, ...flatten(v, `${prefix}${k}.`) } : { ...acc, [prefix + k]: v }
+  ), {})
+}
+
+describe('Italian locale', () => {
+  const source = flatten(en)
+  const italian = flatten(it_)
+
+  it('defines exactly the same keys as en.json', () => {
+    expect(Object.keys(italian).sort()).toEqual(Object.keys(source).sort())
+  })
+
+  it('keeps every interpolation placeholder', () => {
+    const vars = (s: string) => [...new Set(s.match(/{{\w+}}/g) ?? [])].sort()
+    expect(Object.keys(source).filter(k => vars(source[k]).join() !== vars(italian[k]).join())).toEqual([])
+  })
+
+  it('contains no Chinese text', () => {
+    expect(Object.keys(italian).filter(k => /\p{Script=Han}/u.test(italian[k]))).toEqual([])
+  })
+})
 
 describe('i18n agent keys', () => {
   for (const locale of [zh, en]) {

@@ -1124,3 +1124,101 @@ def test_prefetch_facets_skips_point_questions(db):
                                  "instance_chars": 999_999}]}
     assert runtime._prefetch_facets(_context(), assembled, []) is None
     assert gateway.queries == []
+
+
+def _branch(**allowlists):
+    from app.services.data_access import DataBranch
+
+    return DataBranch(**{"grant_id": "g", "entity_allowlist": None, "property_allowlist": None,
+                         "relation_allowlist": None, "row_policy": None, **allowlists})
+
+
+def _manifest(entities: int = 60, description: str = "d") -> dict:
+    """Same field names as `app.services.publication.compiler._manifest_payload`."""
+    return {
+        "entities": [{"id": f"e-{i}", "name": f"Entity{i}", "type": "Concept",
+                      "description": f"{description}{i}"} for i in range(entities)],
+        "relations": [{"id": "r-risk", "name": "risks",
+                       "source_entity_id": "e-0", "target_entity_id": f"e-{entities - 1}"}],
+        "logic_rules": [{"id": "l-1", "fully_qualified_label": "CheckO2"}],
+        "actions": [{"id": "a-1", "fully_qualified_label": "Recalibrate"}],
+    }
+
+
+def test_readable_schema_names_every_manifest_item():
+    from app.runtime.langgraph_runtime import _readable_schema
+    from app.services.publication.canonical import RelationDefinition
+
+    assert {"id", "name", "source_entity_id", "target_entity_id"} <= set(RelationDefinition.model_fields)
+    schema = _readable_schema(_manifest(), [_branch()])
+    assert len(schema["entities"]) == 60
+    assert schema["entities"][59] == {"name": "Entity59", "description": "d59"}
+    assert schema["relations"] == ["Entity0-risks->Entity59"]
+    assert schema["logic_rules"] == ["CheckO2"]
+    assert schema["actions"] == ["Recalibrate"]
+
+
+def test_readable_schema_follows_the_data_grants():
+    from app.runtime.langgraph_runtime import _readable_schema
+
+    assert _readable_schema(_manifest(), []) == {}
+    # a relation to a hidden entity would reveal its name
+    schema = _readable_schema(_manifest(), [_branch(entity_allowlist=frozenset({"e-0"}))])
+    assert [e["name"] for e in schema["entities"]] == ["Entity0"]
+    assert schema["relations"] == []
+    assert _readable_schema(_manifest(), [_branch(relation_allowlist=frozenset())])["relations"] == []
+
+
+def _system_with_schema(db, manifest, budget: int | None = None) -> str:
+    from app.runtime import langgraph_runtime as module
+
+    _seed_unit_graph(db)
+    runtime = LangGraphRuntime(db, caller=lambda *a: {"content": "", "tool_calls": []})
+    context = _context()
+    runtime._prepare(context)
+    assembled = runtime._assemble_context(context)
+    schema = module._readable_schema(manifest, [_branch()])
+    runtime._schema_by_ontology = {"o-1": schema}
+    assembled["ontologies"][0].update(entities=[e["name"] for e in schema["entities"]][:40],
+                                      relations=schema["relations"][:40])
+    if budget:
+        runtime._caller_info = {**runtime._caller_info, "conservative_input_limit": budget}
+    messages, _ = runtime._build_messages_and_tools(context, assembled)
+    return messages[0]["content"]
+
+
+def test_whole_schema_reaches_the_model_when_it_is_small(db):
+    system = _system_with_schema(db, _manifest())
+    assert "Entity59" in system and "d59" in system and "Entity0-risks->Entity59" in system
+
+
+def test_schema_over_the_size_cap_is_shortened(db):
+    system = _system_with_schema(db, _manifest(description="x" * 2000))
+    assert "Entity39" in system and "xxx" not in system
+
+
+def test_schema_over_the_token_budget_is_shortened_not_failed(db):
+    system = _system_with_schema(db, _manifest(description="word " * 100), budget=6000)
+    assert "Entity39" in system and "word word" not in system
+
+
+def test_unpublished_ontology_is_reported_to_the_model(db):
+    _seed_unit_graph(db)
+    seen = {}
+
+    def caller(caller_info, messages, tools):
+        seen["system"] = messages[0]["content"]
+        return {"content": "ok", "tool_calls": []}
+
+    events = _run(LangGraphRuntime(db, caller=caller), _context(release_id=None))
+    assert events[2].payload["ontologies"][0]["published"] is False
+    assert "NOT BEEN PUBLISHED" in seen["system"]
+
+
+@pytest.mark.parametrize("descriptor_id", ["ontology.read_instances", "ontology.traverse_relations"])
+def test_reading_an_unpublished_ontology_says_so(db, descriptor_id):
+    from app.services.ontology_tools import OntologyToolError, execute_ontology_read
+
+    with pytest.raises(OntologyToolError, match="ONTOLOGY_NOT_PUBLISHED"):
+        execute_ontology_read(db, descriptor_id=descriptor_id, correlation_id="c", user_id="u-1",
+                              parameters={"ontology_id": "o-1", "release_id": None, "instance_id": "i-1"})

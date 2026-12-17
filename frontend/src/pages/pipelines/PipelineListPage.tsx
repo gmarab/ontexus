@@ -8,6 +8,7 @@ import {
 import pipelinesApi from '@/api/v2/pipelines'
 import type { Pipeline } from '@/api/v2/pipelines'
 import { DOMAINS } from '@/types/ontology'
+import { valueLabel } from '@/utils/valueLabels'
 
 const STATUS_STYLE: Record<string, string> = {
   draft:     'bg-gray-100 text-gray-600 border-gray-200',
@@ -97,7 +98,7 @@ export default function PipelineListPage() {
           className="border rounded-lg px-3 py-1.5 text-sm"
         >
           <option value="">{t('pipelines.all_domains')}</option>
-          {domains.map(d => <option key={d} value={d}>{d}</option>)}
+          {domains.map(d => <option key={d} value={d}>{valueLabel(t, d)}</option>)}
         </select>
         <select
           value={filterStatus}
@@ -142,7 +143,7 @@ export default function PipelineListPage() {
                     {pl.id.slice(0, 8)}
                   </td>
                   <td className="px-4 py-3 font-medium">{pl.name}</td>
-                  <td className="px-4 py-3 text-xs text-gray-500">{pl.domain || t('data.domain_general')}</td>
+                  <td className="px-4 py-3 text-xs text-gray-500">{pl.domain ? valueLabel(t, pl.domain) : t('data.domain_general')}</td>
                   <td className="px-4 py-3">
                     <span className={`text-xs px-1.5 py-0.5 rounded border ${STATUS_STYLE[pl.status] || STATUS_STYLE.draft}`}>
                       {t(`pipelines.status_${pl.status}`, pl.status)}
@@ -256,7 +257,7 @@ function PipelineCreateModal({
               onChange={e => setDomain(e.target.value)}
               className="w-full border rounded-lg px-3 py-2 text-sm"
             >
-              {DOMAINS.map(d => <option key={d} value={d}>{d}</option>)}
+              {DOMAINS.map(d => <option key={d} value={d}>{valueLabel(t, d)}</option>)}
             </select>
           </div>
           <div>

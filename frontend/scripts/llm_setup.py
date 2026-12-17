@@ -53,7 +53,7 @@ for fname in files_to_upload:
 models = requests.get(f"{BASE}/models", headers=H).json()["data"]
 model = next(m for m in models if "DeepSeek" in m["name"])
 prompts_list = requests.get(f"{BASE}/prompts", headers=H).json()["data"]
-prompt = next(p for p in prompts_list if p["name"] == "供应链本体提取")
+prompt = next(p for p in prompts_list if p["name"] == "Supply Chain Ontology Extraction")
 
 print(json.dumps({
     "oid": oid, "name": name,

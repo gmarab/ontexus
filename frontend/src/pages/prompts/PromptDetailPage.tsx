@@ -7,16 +7,17 @@ import { DOMAINS } from '@/types/ontology'
 import type { Prompt } from '@/types/ontology'
 import { useEffect, useState } from 'react'
 import { Wand2 } from 'lucide-react'
+import { valueLabel } from '@/utils/valueLabels'
 
 // Maps each selectable domain to the best-matching builtin template name
 const DOMAIN_TEMPLATE_MAP: Record<string, string> = {
-  '供应链': '供应链本体提取',
-  '采购':   '供应链本体提取',
-  '制造':   '供应链本体提取',
-  '财务':   '财务本体提取',
-  '医疗':   '医疗本体提取',
-  '法律':   '法律本体提取',
-  '教育':   '教育本体提取',
+  '供应链': 'Supply Chain Ontology Extraction',
+  '采购':   'Supply Chain Ontology Extraction',
+  '制造':   'Supply Chain Ontology Extraction',
+  '财务':   'Finance Ontology Extraction',
+  '医疗':   'Healthcare Ontology Extraction',
+  '法律':   'Legal Ontology Extraction',
+  '教育':   'Education Ontology Extraction',
 }
 
 export default function PromptDetailPage() {
@@ -72,8 +73,8 @@ export default function PromptDetailPage() {
       const preferredName = DOMAIN_TEMPLATE_MAP[domain]
       const match = preferredName
         ? templates.find(t => t.name === preferredName)
-        : templates.find(t => t.name === '通用本体提取')
-      const tpl = match ?? templates.find(t => t.name === '通用本体提取') ?? templates[0]
+        : templates.find(t => t.name === 'General Ontology Extraction')
+      const tpl = match ?? templates.find(t => t.name === 'General Ontology Extraction') ?? templates[0]
       if (tpl) {
         setValue('content', tpl.content, { shouldDirty: true })
         if (!watchedName) setValue('name', tpl.name, { shouldDirty: false })
@@ -115,7 +116,7 @@ export default function PromptDetailPage() {
         <div>
           <label className="block text-sm font-medium mb-1">{t('prompt.domain_label')}</label>
           <select {...register('domain', { required: true })} className="w-full border rounded-lg px-3 py-2 text-sm">
-            {DOMAINS.map(d => <option key={d}>{d}</option>)}
+            {DOMAINS.map(d => <option key={d} value={d}>{valueLabel(t, d)}</option>)}
           </select>
         </div>
 
