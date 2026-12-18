@@ -85,11 +85,17 @@ echo "[refresh-checkpoint] migration container: status=$MIGRATION_STATUS exit=$M
 test "$MIGRATION_STATUS" = "exited"
 test "$MIGRATION_EXIT" = "0"
 
+# The backend's host port comes from docker-compose.v2.yml (`ports:`), not
+# from a fixed number here: read the published port of container port 8000.
+BACKEND_PORT="$(docker compose -p "$CHECKPOINT_PROJECT" -f docker-compose.v2.yml port backend 8000 | sed -n '1s/.*://p')"
+test -n "$BACKEND_PORT"
+API_BASE="http://127.0.0.1:${BACKEND_PORT}"
+
 # --wait does not include an application healthcheck, so wait for the API
 # before seeding or sending either live request.
 API_READY=0
 for i in $(seq 1 40); do
-  if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then API_READY=1; break; fi
+  if curl -fsS "${API_BASE}/health" >/dev/null 2>&1; then API_READY=1; break; fi
   sleep 1
 done
 test "$API_READY" -eq 1
@@ -106,7 +112,7 @@ WEBHOOK_TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 BATCH_RESPONSE="$(curl -fsS -X POST \
   -H "$AUTH_HEADER" -H 'Content-Type: application/json' \
   --data '{"mode":"batch"}' \
-  http://127.0.0.1:8000/api/v2/refresh/sources/source-checkpoint-batch/run)"
+  "${API_BASE}/api/v2/refresh/sources/source-checkpoint-batch/run")"
 printf '%s' "$BATCH_RESPONSE" | python3 -c 'import json,sys; body=json.load(sys.stdin); assert body.get("run_id")'
 
 EVENT_RESPONSE="$(curl -fsS -X POST \
@@ -114,7 +120,7 @@ EVENT_RESPONSE="$(curl -fsS -X POST \
   -H "X-Webhook-Signature: $WEBHOOK_SIGNATURE" \
   -H "X-Webhook-Timestamp: $WEBHOOK_TIMESTAMP" \
   --data-binary "@$FIXTURE_BODY" \
-  http://127.0.0.1:8000/api/v2/refresh/events/webhook/source-checkpoint-event)"
+  "${API_BASE}/api/v2/refresh/events/webhook/source-checkpoint-event")"
 printf '%s' "$EVENT_RESPONSE" | python3 -c 'import json,sys; body=json.load(sys.stdin); assert body.get("run_id")'
 
 poll_source() {
@@ -125,7 +131,7 @@ poll_source() {
   while (( SECONDS < deadline )); do
     response="$(curl -fsS \
       -H "$AUTH_HEADER" \
-      "http://127.0.0.1:8000/api/v2/refresh/sources/$source_id/status")"
+      "${API_BASE}/api/v2/refresh/sources/$source_id/status")"
     last_status="$(printf '%s' "$response" | python3 -c 'import json,sys; body=json.load(sys.stdin); run=body.get("latest_run") or {}; print(run.get("status", "missing"))')"
     if printf '%s' "$response" | python3 -c 'import json,sys; body=json.load(sys.stdin); run=body.get("latest_run") or {}; assert run.get("status") == "succeeded" and run.get("input_dataset_version_ids") and run.get("pipeline_run_id")' >/dev/null 2>&1; then
       echo "[refresh-checkpoint] $source_id reached succeeded with durable DatasetVersion"

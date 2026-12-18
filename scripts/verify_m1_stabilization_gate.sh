@@ -62,13 +62,19 @@ test -n "$(docker volume ls -q --filter "$SMOKE_VOLUME_FILTER")"
 
 docker compose -p "$SMOKE_PROJECT" -f docker-compose.v2.yml ps --status running backend frontend
 
+# The backend's host port comes from docker-compose.v2.yml (`ports:`), not
+# from a fixed number here: read the published port of container port 8000.
+BACKEND_PORT="$(docker compose -p "$SMOKE_PROJECT" -f docker-compose.v2.yml port backend 8000 | sed -n '1s/.*://p')"
+test -n "$BACKEND_PORT"
+API_BASE="http://127.0.0.1:${BACKEND_PORT}"
+
 echo "[m1-gate] checking backend health"
 # backend/frontend have no Compose healthcheck: (only db/redis/neo4j/minio/
 # chromadb do), so `--wait` only guarantees the container started, not that
 # uvicorn inside has finished booting — poll instead of a single shot.
 HEALTH=""
 for i in $(seq 1 40); do
-  if HEALTH="$(curl -fsS http://127.0.0.1:8000/health 2>/dev/null)"; then break; fi
+  if HEALTH="$(curl -fsS "${API_BASE}/health" 2>/dev/null)"; then break; fi
   sleep 1
 done
 test -n "$HEALTH"

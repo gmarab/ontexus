@@ -53,7 +53,6 @@ fi
 
 RUN_ID="business-journey-$(date +%s)-$$"
 PROJECT="business-journey-gate-$$"
-API_BASE="http://127.0.0.1:8000"
 ARTIFACTS_DIR="$REPO_ROOT/artifacts"
 STAGING_DIR="$REPO_ROOT/artifacts/business_journeys/staging"
 # Keep the identity unique with the same timestamp/PID suffix as this run,
@@ -116,6 +115,12 @@ docker compose -p "$PROJECT" -f docker-compose.v2.yml down -v --remove-orphans >
 
 echo "[business-journey-gate] starting disposable API/worker/frontend stack: $PROJECT"
 COMPOSE_PROFILES=agent,housekeeping docker compose -p "$PROJECT" -f docker-compose.v2.yml up --build -d --wait
+
+# The backend's host port comes from docker-compose.v2.yml (`ports:`), not
+# from a fixed number here: read the published port of container port 8000.
+BACKEND_PORT="$(docker compose -p "$PROJECT" -f docker-compose.v2.yml port backend 8000 | sed -n '1s/.*://p')"
+test -n "$BACKEND_PORT"
+API_BASE="http://127.0.0.1:${BACKEND_PORT}"
 
 echo "[business-journey-gate] waiting for backend health"
 HEALTH=""
