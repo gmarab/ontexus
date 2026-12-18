@@ -164,3 +164,47 @@ def test_run_read_cypher_unavailable_returns_empty():
         from app.services.v2.graph.neo4j_service import Neo4jService
         svc = Neo4jService(uri="bolt://x", user="x", password="x")
         assert svc.run_read_cypher("MATCH (n) RETURN n") == []
+
+
+def _service_with_session():
+    with patch("app.services.v2.graph.neo4j_service.GraphDatabase") as mock_gdb, \
+         patch("app.services.v2.graph.neo4j_service._port_open", return_value=True):
+        driver, session = make_mock_driver()
+        mock_gdb.driver.return_value = driver
+        from app.services.v2.graph.neo4j_service import Neo4jService
+        return Neo4jService(uri="bolt://x:7687", user="u", password="p"), session
+
+
+def test_labels_and_types_with_spaces_are_quoted():
+    """An entity type such as "Profilo di immersione" made the whole sync fail."""
+    svc, session = _service_with_session()
+    svc.upsert_entity("Profilo di immersione", {"id": "e-1"})
+    svc.batch_upsert_entities("Profilo di immersione", [{"id": "e-1"}])
+    svc.upsert_relation("Profilo di immersione", "e-1", "Rischio", "e-2", "AUMENTA_IL_RISCHIO_DELL'ARIA")
+    queries = [c.args[0] for c in session.run.call_args_list]
+    assert "MERGE (n:`Profilo di immersione` {id: $key})" in queries[0]
+    assert "MERGE (n:`Profilo di immersione` {id: e.key})" in queries[1]
+    assert "MATCH (s:`Profilo di immersione` {id: $src_key})" in queries[2]
+    assert "MERGE (s)-[r:`AUMENTA_IL_RISCHIO_DELL'ARIA`]->(t)" in queries[2]
+
+
+def test_a_name_cannot_close_the_identifier():
+    from app.services.v2.graph.neo4j_service import _name
+    assert _name("A`) DETACH DELETE (n") == "`A``) DETACH DELETE (n`"
+    assert _name("") == "`Entity`" and _name(None, "RELATED") == "`RELATED`"
+
+
+def test_graph_filter_label_is_quoted():
+    svc, session = _service_with_session()
+    session.run.return_value = []
+    svc.get_graph_data("o-1", label_filter="Profilo di immersione")
+    assert "MATCH (n:`Profilo di immersione`)" in session.run.call_args_list[0].args[0]
+
+
+def test_stale_nodes_and_edges_are_removed():
+    svc, session = _service_with_session()
+    session.run.return_value.single.return_value = {"n": 2}
+    assert svc.delete_stale("o-1", node_ids=["e-1"], edge_ids=["r-1"]) == (2, 2)
+    edges, nodes = session.run.call_args_list
+    assert "DELETE r" in edges.args[0] and edges.kwargs == {"o": "o-1", "ids": ["r-1"]}
+    assert "DETACH DELETE n" in nodes.args[0] and nodes.kwargs == {"o": "o-1", "ids": ["e-1"]}

@@ -147,7 +147,7 @@ def run_fixed_purge(db: Session, *, security_domain_id: str, batch_size: int = 5
         "      SELECT t.session_id FROM agent_turns t WHERE t.id = agent_runtime_events.turn_id))))"
     ), {"cutoff": cutoff("runtime_event.redact"), "domain": security_domain_id}).rowcount or 0
     ledger["redact_runtime_content"] += db.execute(text(
-        "UPDATE agent_messages SET content = NULL WHERE created_at < :cutoff AND role != 'user' "
+        "UPDATE agent_messages SET content = NULL, citations = NULL WHERE created_at < :cutoff AND role != 'user' "
         "AND NOT EXISTS ("
         "  SELECT 1 FROM retention_holds h WHERE h.security_domain_id = :domain "
         "  AND h.released_at IS NULL AND ("

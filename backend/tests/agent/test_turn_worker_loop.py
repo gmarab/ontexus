@@ -1041,3 +1041,54 @@ def test_worker_action_proposal_reports_rejection(schema, monkeypatch, propose_a
     # just have DB state checked
     assert "拒绝" in final
     session.close()
+
+
+def test_worker_stores_the_cited_sources_with_the_answer(schema, monkeypatch, mock_chat_server):
+    """The mock model echoes the question, so the ids in it are the ones it
+    "cites": S1 is the source of the only entity of the release, S9 nobody's."""
+    from app.services.runtime.dispatch import publish_pending_dispatch
+    from app.services.runtime.turns import list_messages
+    from app.tasks.agent_turn import agent_turn_execute
+
+    session = _session(schema)
+    _seed_worker_graph(session, api_base=mock_chat_server, user_message="Soglia 500 [S1][S9]")
+    session.execute(text(
+        "INSERT INTO ontology_data_grants (id, ontology_id, user_id, capabilities, policy_version, status, revision, "
+        "created_by, created_at, updated_at) VALUES ('dg-1', 'o-1', 'u-1', CAST(:caps AS jsonb), "
+        "'restricted-policy-dsl-v1', 'active', 1, 'u-1', now(), now())"
+    ), {"caps": '["read_schema", "read_instances"]'})
+    entity_id = session.execute(text(
+        "SELECT manifest_projection->'entities'->0->>'id' FROM ontology_releases WHERE ontology_id = 'o-1'"
+    )).scalar_one()
+    session.execute(text(
+        "INSERT INTO uploaded_files (id, ontology_id, filename, file_path, file_size, created_at) "
+        "VALUES ('f-1', 'o-1', 'contratto è.pdf', '/x.pdf', 1, now())"))
+    session.execute(text(
+        "INSERT INTO element_sources (id, ontology_id, element_kind, element_id, ordinal, file_id, filename, "
+        "page, page_kind, quote, created_at) "
+        "VALUES ('es-1', 'o-1', 'entity', :e, 0, 'f-1', 'contratto è.pdf', 7, 'page', 'la soglia è 500', now())"
+    ), {"e": entity_id})
+    session.commit()
+    monkeypatch.setattr("app.database.SessionLocal", sessionmaker(bind=create_engine(_scoped_url(schema))))
+    publish_pending_dispatch(session)
+    assert agent_turn_execute.run("t-1", 1, "test-worker", "test-token")["status"] == "succeeded"
+
+    def answer():
+        session.expire_all()
+        items = list_messages(session, session_id="s-1", actor_id="u-1")["items"]
+        assert items[0]["citations"] is None  # the user's question
+        return items[-1]
+
+    stored = answer()
+    # the reminder sent with the question is echoed back: its example id
+    # matches no source and disappears like S9
+    assert "Soglia 500 [1]" in stored["content"] and "S3" not in stored["content"]
+    assert [(c["n"], c["file_id"], c["filename"], c["page"]) for c in stored["citations"]] == [
+        (1, "f-1", "contratto è.pdf", 7)]
+
+    # the file can be deleted: the answer keeps its name, the element too
+    session.execute(text("DELETE FROM uploaded_files WHERE id = 'f-1'"))
+    session.commit()
+    assert [(c["file_id"], c["filename"]) for c in answer()["citations"]] == [(None, "contratto è.pdf")]
+    assert session.execute(text("SELECT file_id FROM element_sources WHERE id = 'es-1'")).scalar_one() is None
+    session.close()

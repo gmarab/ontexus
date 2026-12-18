@@ -83,6 +83,7 @@ LATER_REVISION_TABLES = {
     "application_state_schema_versions",
     "business_journey_model_calls",
     "business_journey_preparations",
+    "element_sources",
     "entity_instance_relations",
     "governed_turn_plans",
     "managed_action_bindings",

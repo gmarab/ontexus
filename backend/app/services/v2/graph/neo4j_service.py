@@ -16,6 +16,14 @@ except ImportError:  # pragma: no cover
 _RETRY_INTERVAL = 60.0
 
 
+def _name(value: str | None, default: str = "Entity") -> str:
+    """A label or relationship type as a Cypher identifier: entity types such as
+    "Profilo di immersione" contain spaces, and a name may never end the
+    identifier and inject Cypher."""
+    text = str(value or "").strip() or default
+    return "`" + text.replace("`", "``") + "`"
+
+
 def _primitive(values: dict) -> dict:
     """Neo4j stores properties as primitives or arrays of primitives only.
 
@@ -122,7 +130,7 @@ class Neo4jService:
         if not self._available:
             return None
         query = f"""
-        MERGE (n:{label} {{{key_field}: $key}})
+        MERGE (n:{_name(label)} {{{key_field}: $key}})
         SET n += $props,
             n.updated_at = datetime()
         RETURN elementId(n) AS eid
@@ -138,9 +146,9 @@ class Neo4jService:
         if not self._available:
             return False
         query = f"""
-        MATCH (s:{src_label} {{{key_field}: $src_key}})
-        MATCH (t:{tgt_label} {{{key_field}: $tgt_key}})
-        MERGE (s)-[r:{rel_type}]->(t)
+        MATCH (s:{_name(src_label)} {{{key_field}: $src_key}})
+        MATCH (t:{_name(tgt_label)} {{{key_field}: $tgt_key}})
+        MERGE (s)-[r:{_name(rel_type, "RELATED")}]->(t)
         SET r += $props, r.updated_at = datetime()
         RETURN r
         """
@@ -154,7 +162,7 @@ class Neo4jService:
             return 0
         query = f"""
         UNWIND $batch AS e
-        MERGE (n:{label} {{{key_field}: e.key}})
+        MERGE (n:{_name(label)} {{{key_field}: e.key}})
         SET n += e.props, n.updated_at = datetime()
         """
         count = 0
@@ -166,6 +174,21 @@ class Neo4jService:
                 session.run(query, batch=batch)
                 count += len(chunk)
         return count
+
+    def delete_stale(self, ontology_id: str, node_ids: list[str], edge_ids: list[str]) -> tuple[int, int]:
+        """Remove what an ontology no longer has: its nodes whose `id` is not in
+        `node_ids` (with their edges) and its edges carrying an `id` not in
+        `edge_ids`. Edges written without an `id` are left alone."""
+        if not self._available:
+            return 0, 0
+        with self._driver.session() as session:
+            edges = session.run(
+                "MATCH ()-[r]->() WHERE r.ontology_id = $o AND r.id IS NOT NULL AND NOT r.id IN $ids "
+                "DELETE r RETURN count(r) AS n", o=ontology_id, ids=list(edge_ids)).single()["n"]
+            nodes = session.run(
+                "MATCH (n) WHERE n.ontology_id = $o AND NOT n.id IN $ids "
+                "DETACH DELETE n RETURN count(n) AS n", o=ontology_id, ids=list(node_ids)).single()["n"]
+        return nodes, edges
 
     # ── 读取 ────────────────────────────────────────────────────────
 
@@ -198,7 +221,7 @@ class Neo4jService:
         if not self._available:
             return {"nodes": [], "edges": []}
 
-        label_clause = f":{label_filter}" if label_filter else ""
+        label_clause = f":{_name(label_filter)}" if label_filter else ""
 
         with self._driver.session() as session:
             # Step 1: 获取节点

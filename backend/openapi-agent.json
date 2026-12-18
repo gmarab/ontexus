@@ -12254,6 +12254,56 @@
         ]
       }
     },
+    "/api/v1/ontologies/{ontology_id}/files/{file_id}/content": {
+      "get": {
+        "description": "Original file, opened from the sources cited by an Agent answer.",
+        "operationId": "download_file_api_v1_ontologies__ontology_id__files__file_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ontology_id",
+            "required": true,
+            "schema": {
+              "title": "Ontology Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download File",
+        "tags": [
+          "files"
+        ]
+      }
+    },
     "/api/v1/ontologies/{ontology_id}/graph": {
       "get": {
         "operationId": "get_graph_api_v1_ontologies__ontology_id__graph_get",

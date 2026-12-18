@@ -3,6 +3,7 @@ import re
 import unicodedata
 from typing import Any
 
+from app.services.element_sources import merge_quotes, merge_sources
 from app.services.output_language import output_language_rule
 
 # graph-engineering discipline (per the extraction playbook): vague predicates
@@ -11,6 +12,12 @@ from app.services.output_language import output_language_rule
 VAGUE_RELATION_TYPES = frozenset({
     "关联", "related_to", "related", "有关系", "关联关系", "interacts_with",
 })
+
+
+def relation_type_key(rel_type: str | None) -> str:
+    """Comparison key of a relation type: `uses`, `USES` and `Uses` are one type,
+    so are `IS-A`, `IS_A` and `is a`. Same rule as the Neo4j edge type."""
+    return (rel_type or "RELATED").strip().upper().replace(" ", "_").replace("-", "_")
 
 
 def extract_ontology(text: str, prompt_content: str, model_config: dict, model_name: str, retry_count: int = 3) -> dict:
@@ -68,6 +75,7 @@ def normalize_extracted_ontology(parsed: Any) -> dict:
 
     entities: list[dict] = []
     seen_names: dict[str, str] = {}  # normalized name -> canonical name_cn
+    kept_entities: dict[str, dict] = {}
     for entity in parsed.get("entities") or []:
         if not isinstance(entity, dict):
             continue
@@ -79,8 +87,10 @@ def normalize_extracted_ontology(parsed: Any) -> dict:
         if canonical is not None:
             # duplicate surface form of an existing concept -> keep the first
             # canonical entity only (its description survives for disambiguation)
+            merge_quotes(kept_entities[key], entity)
             continue
         seen_names[key] = name
+        kept_entities[key] = entity
         entity["name_cn"] = name
         if not entity.get("description"):
             entity["description"] = name
@@ -88,7 +98,7 @@ def normalize_extracted_ontology(parsed: Any) -> dict:
 
     entity_names = set(seen_names.values())
     relations: list[dict] = []
-    seen_relations: set[tuple] = set()
+    seen_relations: dict[tuple, dict] = {}
     for relation in parsed.get("relations") or []:
         if not isinstance(relation, dict):
             continue
@@ -104,10 +114,11 @@ def normalize_extracted_ontology(parsed: Any) -> dict:
             continue
         if rel_type in VAGUE_RELATION_TYPES:
             continue
-        key = (source, rel_type, target)
+        key = (source, relation_type_key(rel_type), target)
         if key in seen_relations:
+            merge_quotes(seen_relations[key], relation)
             continue
-        seen_relations.add(key)
+        seen_relations[key] = relation
         relation["source"] = source
         relation["target"] = target
         relation["type"] = rel_type
@@ -297,6 +308,7 @@ def apply_entity_resolution(result: dict, alias_map: dict) -> dict:
             merged[canonical] = e
         else:
             existing = merged[canonical]
+            merge_sources(existing, e)
             if len(e.get("description") or "") > len(existing.get("description") or ""):
                 existing["description"] = e["description"]
             if isinstance(e.get("properties"), dict):
@@ -308,14 +320,16 @@ def apply_entity_resolution(result: dict, alias_map: dict) -> dict:
     result["entities"] = list(merged.values())
 
     relations = []
-    seen_rel: set[tuple] = set()
+    seen_rel: dict[tuple, dict] = {}
     for r in result.get("relations") or []:
         r = dict(r)
         r["source"] = _remap(r.get("source", ""))
         r["target"] = _remap(r.get("target", ""))
-        key = (r["source"], r.get("type"), r["target"])
-        if r["source"] and r["target"] and r["source"] != r["target"] and key not in seen_rel:
-            seen_rel.add(key)
+        key = (r["source"], relation_type_key(r.get("type")), r["target"])
+        if key in seen_rel:
+            merge_sources(seen_rel[key], r)
+        elif r["source"] and r["target"] and r["source"] != r["target"]:
+            seen_rel[key] = r
             relations.append(r)
     result["relations"] = relations
 
@@ -348,7 +362,7 @@ def infer_relations(entities: list, existing_relations: list, text: str,
         for e in entities[:50]
     )
     existing_set = {
-        (r.get("source"), r.get("type"), r.get("target"))
+        (r.get("source"), relation_type_key(r.get("type")), r.get("target"))
         for r in existing_relations
         if r.get("source") and r.get("target")
     }
@@ -389,7 +403,7 @@ def infer_relations(entities: list, existing_relations: list, text: str,
         for r in candidates:
             if not isinstance(r, dict):
                 continue
-            key = (r.get("source"), r.get("type"), r.get("target"))
+            key = (r.get("source"), relation_type_key(r.get("type")), r.get("target"))
             if key[0] and key[2] and key not in existing_set:
                 new_rels.append(r)
                 existing_set.add(key)

@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 DEFAULT_DOMAIN = "00000000-0000-0000-0000-000000000001"
-HEAD = "0018_agent_memory_short_term"
+HEAD = "head"
 
 
 def _scoped_url(schema: str) -> str:

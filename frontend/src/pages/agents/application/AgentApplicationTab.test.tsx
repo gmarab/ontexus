@@ -1,5 +1,5 @@
 import '@/i18n'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -71,6 +71,30 @@ describe('P4B-STREAMUI', () => {
     await userEvent.click(screen.getByRole('button', { name: '+ 新会话' }))
     // the new, title-less session shows the fallback label -- never the raw session id
     expect(await screen.findByText('新对话')).toBeTruthy()
+  })
+
+  it('deletes a conversation after confirmation and hides closed ones', async () => {
+    let deleted = ''
+    server.use(
+      http.get('*/api/v1/agents/a-1/sessions', () =>
+        HttpResponse.json({ data: { items: [SESSION, { ...SESSION, id: 's-3', title: '已关闭会话', status: 'closed' }],
+          next_cursor: null, has_more: false }, message: 'ok' })),
+      http.delete('*/api/v1/agent-sessions/:id', ({ params }) => {
+        deleted = String(params.id)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    render(<AgentApplicationTab agentId="a-1" />)
+    await screen.findByText('第一个会话')
+    expect(screen.queryByText('已关闭会话')).toBeNull()
+    await userEvent.click(screen.getByTestId('session-delete-s-1'))
+    expect(deleted).toBe('')  // the first confirmation was refused
+    await userEvent.click(screen.getByTestId('session-delete-s-1'))
+    await waitFor(() => expect(screen.queryByText('第一个会话')).toBeNull())
+    expect(deleted).toBe('s-1')
+    expect(confirm.mock.calls[0][0]).toContain('第一个会话')
+    confirm.mockRestore()
   })
 
   it('sends a message and streams events with clarification answer', async () => {

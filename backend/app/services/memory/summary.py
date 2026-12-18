@@ -18,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.services.agent.memory_settings import DEFAULTS, MemorySettingsError, validate_memory_settings
+from app.services.runtime.citations import strip_citation_numbers
 from app.services.runtime.tokenizer import count_tokens
 
 logger = logging.getLogger(__name__)
@@ -78,13 +79,15 @@ def maybe_regenerate_summary(db: Session, *, session_id: str) -> bool:
     since_ordinal = existing["covers_to_ordinal"] if existing else -1
 
     unsummarized = db.execute(text(
-        "SELECT ordinal, role, content FROM agent_messages "
+        "SELECT ordinal, role, content, citations FROM agent_messages "
         "WHERE session_id = :sid AND ordinal > :since ORDER BY ordinal"
     ), {"sid": session_id, "since": since_ordinal}).mappings().all()
     if len(unsummarized) < settings["summary_threshold"]:
         return False
 
-    transcript = "\n".join(f"[{m['ordinal']}] {m['role']}: {m['content']}" for m in unsummarized)
+    transcript = "\n".join(
+        f"[{m['ordinal']}] {m['role']}: {strip_citation_numbers(m['content'], m['citations'])}"
+        for m in unsummarized)
     from app.services.model_callers.extraction import resolve_llm_caller_by_version
     caller = resolve_llm_caller_by_version(db, row["default_model_config_version_id"],
                                             model_name=row["default_model_name"])

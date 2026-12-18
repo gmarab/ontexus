@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.services.runtime.citations import without_deleted_files
 from app.services.runtime.dispatch import DispatchError, cancel_turn
 
 
@@ -115,12 +116,14 @@ def list_messages(db: Session, *, session_id: str, actor_id: str, limit: int = 5
         after_clause = "AND ordinal > :after"
         params["after"] = after_ordinal
     rows = db.execute(text(
-        "SELECT id, session_id, turn_id, role, ordinal, content, created_at "
+        "SELECT id, session_id, turn_id, role, ordinal, content, citations, created_at "
         "FROM agent_messages WHERE session_id = :session_id " + after_clause + " "
         "ORDER BY ordinal LIMIT :limit"
     ), params).mappings().all()
     has_more = len(rows) > limit
-    return {"items": [dict(r) for r in rows[:limit]], "next_cursor": None, "has_more": has_more}
+    items = [dict(r) for r in rows[:limit]]
+    without_deleted_files(db, [item["citations"] for item in items])
+    return {"items": items, "next_cursor": None, "has_more": has_more}
 
 
 def create_turn(

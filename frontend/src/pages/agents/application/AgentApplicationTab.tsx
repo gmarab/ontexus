@@ -67,7 +67,8 @@ export default function AgentApplicationTab({ agentId }: Props) {
 
   const loadSessions = useCallback(() => {
     agentSessionsApi.list(agentId).then(res => {
-      setSessions(Array.isArray(res.items) ? res.items : [])
+      // a deleted (closed) session leaves the list
+      setSessions(Array.isArray(res.items) ? res.items.filter(s => s.status !== 'closed') : [])
     }).catch(() => {})
   }, [agentId])
 
@@ -109,6 +110,22 @@ export default function AgentApplicationTab({ agentId }: Props) {
       selectSession(session.id)
     }).catch(() => {})
   }, [agentId, selectSession])
+
+  const deleteSession = useCallback((sessionId: string) => {
+    const session = sessions.find(s => s.id === sessionId)
+    if (!window.confirm(t('agent.app.delete_session_confirm', { title: session?.title || t('agent.app.new_chat') }))) return
+    agentSessionsApi.remove(sessionId).then(() => {
+      setSessions(prev => prev.filter(s => s.id !== sessionId))
+      if (activeSessionId === sessionId) {
+        setActiveSessionId(null)
+        setMessages([])
+        setStream(initialStreamState)
+        setLastTurnId(null)
+        setClarification(null)
+        setPendingApprovalId(null)
+      }
+    }).catch(() => window.alert(t('agent.app.delete_session_failed')))
+  }, [sessions, activeSessionId, t])
 
   // interrupt-event side effects (mounting the clarification box / approval
   // card) apply to BOTH the live SSE reader loop and the polling fallback —
@@ -293,7 +310,7 @@ export default function AgentApplicationTab({ agentId }: Props) {
         </div>
         <div className="flex flex-1 min-h-0">
           <SessionSidebar sessions={sessions} activeSessionId={activeSessionId}
-            onSelect={selectSession} onNew={newSession} />
+            onSelect={selectSession} onNew={newSession} onDelete={deleteSession} />
           <ConversationPanel messages={messages} stream={stream} clarification={clarification}
             pendingApprovalId={pendingApprovalId} onSend={sendMessage}
             onAnswerClarification={answerClarification} onApprovalResolved={onApprovalResolved}

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
-import type { AgentMessage } from '@/api/agentSessions'
+import type { AgentMessage, AnswerCitation } from '@/api/agentSessions'
 import type { StreamState } from '@/api/agentStream'
 import { apiClient } from '@/api/client'
 import { renderMarkdown } from '@/security/sanitize'
+import AnswerSources from './AnswerSources'
 import ActionApprovalCard, { GovernedPlanPanel } from './ActionApprovalCard'
 import type { ApprovalResolutionResult } from '@/api/agentApprovals'
 import type { RuntimeEventRecord } from './ExecutionTracePanel'
@@ -189,26 +190,32 @@ export default function ConversationPanel({
                 {displayContent(m.content)}
               </div>
             ) : (
-              <div
-                className="max-w-[75%] rounded-lg px-3 py-2 text-sm bg-gray-100 markdown-body"
-                // Only the LAST assistant message carries the testid — a
-                // real turn has exactly one, but tagging every assistant
-                // bubble would risk a strict-mode multi-match once the
-                // stream-echo bubbles below are also on screen.
-                data-testid={i === messages.length - 1 ? 'journey-answer' : undefined}
-                // `renderMarkdown` always routes through `sanitizeHtml`'s
-                // tag/attribute allowlist before this reaches the DOM.
-                dangerouslySetInnerHTML={{ __html: renderMarkdown(displayContent(m.content)) }} />
+              <div className="max-w-[75%] rounded-lg px-3 py-2 text-sm bg-gray-100">
+                <div
+                  className="markdown-body"
+                  // Only the LAST assistant message carries the testid — a
+                  // real turn has exactly one, but tagging every assistant
+                  // bubble would risk a strict-mode multi-match once the
+                  // stream-echo bubbles below are also on screen.
+                  data-testid={i === messages.length - 1 ? 'journey-answer' : undefined}
+                  // `renderMarkdown` always routes through `sanitizeHtml`'s
+                  // tag/attribute allowlist before this reaches the DOM.
+                  dangerouslySetInnerHTML={{ __html: renderMarkdown(displayContent(m.content)) }} />
+                <AnswerSources citations={m.citations} />
+              </div>
             )}
           </div>
         ))}
         <ThinkingPanel liveText={liveAnswerText} visible={isThinking} />
         {stream.events.filter(e => e.event === 'message' || e.event === 'final_response').map((e, i) => (
           <div key={`evt-${i}`} className="flex justify-start">
-            <div className="bg-gray-100 rounded-lg px-3 py-2 text-sm markdown-body"
-              dangerouslySetInnerHTML={{
-                __html: renderMarkdown(displayContent(String((e.data as { message?: string }).message ?? ''))),
-              }} />
+            <div className="bg-gray-100 rounded-lg px-3 py-2 text-sm">
+              <div className="markdown-body"
+                dangerouslySetInnerHTML={{
+                  __html: renderMarkdown(displayContent(String((e.data as { message?: string }).message ?? ''))),
+                }} />
+              <AnswerSources citations={(e.data as { citations?: AnswerCitation[] }).citations} />
+            </div>
           </div>
         ))}
         {stream.phase === 'error' && stream.error && (

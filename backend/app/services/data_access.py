@@ -149,6 +149,15 @@ def take_visible(rows, branches: list[DataBranch], actor: dict, limit: int,
     return visible
 
 
+def unrestricted_data_access(branches: list[DataBranch]) -> bool:
+    """是否有一个分支不限实体、属性、关系和行：只有这样才能看到原文摘录"""
+    return any(
+        branch.entity_allowlist is None and branch.property_allowlist is None
+        and branch.relation_allowlist is None and branch.row_policy is None
+        for branch in branches
+    )
+
+
 def entity_prefilter(branches: list[DataBranch]) -> set | None:
     """SQL 预过滤用的实体集合；任一分支不限实体时返回 None"""
     if any(branch.entity_allowlist is None for branch in branches):

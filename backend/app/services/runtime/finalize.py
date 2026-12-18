@@ -9,6 +9,7 @@ back — the sweeper then requeues the Turn.
 """
 from __future__ import annotations
 
+import json
 import uuid
 
 from sqlalchemy import text
@@ -23,18 +24,20 @@ def _new_id() -> str:
     return str(uuid.uuid4())
 
 
-def record_assistant_message(db: Session, *, session_id: str, turn_id: str, content: str) -> str:
-    """Insert the assistant response message at the next session ordinal and
-    return its id (same raw-SQL pattern as `turns.create_turn`)."""
+def record_assistant_message(db: Session, *, session_id: str, turn_id: str, content: str,
+                             citations: list[dict] | None = None) -> str:
+    """Insert the assistant response message, with the document sources it
+    cites, at the next session ordinal and return its id (same raw-SQL pattern
+    as `turns.create_turn`)."""
     ordinal = db.execute(text(
         "SELECT coalesce(max(ordinal), 0) + 1 FROM agent_messages WHERE session_id = :sid"
     ), {"sid": session_id}).scalar_one()
     message_id = _new_id()
     db.execute(text(
-        "INSERT INTO agent_messages (id, session_id, turn_id, role, ordinal, content, created_at) "
-        "VALUES (:id, :sid, :turn, 'assistant', :ord, :content, now())"
-    ), {"id": message_id, "sid": session_id, "turn": turn_id, "ord": ordinal,
-        "content": content})
+        "INSERT INTO agent_messages (id, session_id, turn_id, role, ordinal, content, citations, created_at) "
+        "VALUES (:id, :sid, :turn, 'assistant', :ord, :content, CAST(:citations AS json), now())"
+    ), {"id": message_id, "sid": session_id, "turn": turn_id, "ord": ordinal, "content": content,
+        "citations": json.dumps(citations, ensure_ascii=False) if citations else None})
     return message_id
 
 

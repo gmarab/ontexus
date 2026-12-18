@@ -3,6 +3,10 @@ from app.tasks.celery_app import celery_app
 import logging
 import re
 
+from app.services.element_sources import (
+    SOURCE_QUOTE_DIRECTIVE, SOURCES_KEY, SourceDocument, attach_sources, merge_sources, save_sources,
+)
+
 logger = logging.getLogger(__name__)
 
 # 确保 Celery worker 在 fork 前加载所有模型映射, 避免子进程缺少模型注册
@@ -73,6 +77,7 @@ def _merge_extraction_results(results: list[dict]) -> dict:
             if isinstance(ir, dict):
                 all_instance_relations.append(ir)
 
+    # 去重时丢弃的重复项，其来源并入保留的那一条（merge_sources）
     # 实体去重（按 name_cn，保留属性最丰富的）
     seen_entities: dict[str, dict] = {}
     for e in all_entities:
@@ -83,6 +88,7 @@ def _merge_extraction_results(results: list[dict]) -> dict:
             seen_entities[name] = e
         else:
             existing = seen_entities[name]
+            merge_sources(existing, e)
             existing_score = (
                 len(str(existing.get("properties", {}))) +
                 len(existing.get("description", "") or "")
@@ -100,12 +106,14 @@ def _merge_extraction_results(results: list[dict]) -> dict:
     entities = list(seen_entities.values())
 
     # 关系去重（source-target-type 唯一）
-    seen_rels: set = set()
+    seen_rels: dict = {}
     relations = []
     for rel in all_relations:
         key = (rel.get("source", ""), rel.get("target", ""), rel.get("type", ""))
-        if key not in seen_rels and key[0] and key[1]:
-            seen_rels.add(key)
+        if key in seen_rels:
+            merge_sources(seen_rels[key], rel)
+        elif key[0] and key[1]:
+            seen_rels[key] = rel
             relations.append(rel)
 
     # 逻辑规则去重
@@ -127,21 +135,25 @@ def _merge_extraction_results(results: list[dict]) -> dict:
             seen_actions[name] = a
 
     # 实例去重（按 entity_type + name_cn 唯一）
-    seen_instances: set = set()
+    seen_instances: dict = {}
     instances = []
     for inst in all_instances:
         key = (inst.get("entity_type", ""), inst.get("name_cn", ""))
-        if key[0] and key[1] and key not in seen_instances:
-            seen_instances.add(key)
+        if key in seen_instances:
+            merge_sources(seen_instances[key], inst)
+        elif key[0] and key[1]:
+            seen_instances[key] = inst
             instances.append(inst)
 
     # 实例关系去重（source-target-type 唯一）
-    seen_inst_rels: set = set()
+    seen_inst_rels: dict = {}
     instance_relations = []
     for ir in all_instance_relations:
         key = (ir.get("source", ""), ir.get("target", ""), ir.get("type", ""))
-        if key not in seen_inst_rels and key[0] and key[1]:
-            seen_inst_rels.add(key)
+        if key in seen_inst_rels:
+            merge_sources(seen_inst_rels[key], ir)
+        elif key[0] and key[1]:
+            seen_inst_rels[key] = ir
             instance_relations.append(ir)
 
     return {
@@ -407,7 +419,7 @@ def run_extraction(self, task_id: str):
                 "api_key":  decrypt(model_cfg.api_key_encrypted or ""),
                 "api_base": model_cfg.api_base,
             }
-        prompt_content = prompt.content + CONCEPT_INSTANCE_DIRECTIVE
+        prompt_content = prompt.content + CONCEPT_INSTANCE_DIRECTIVE + SOURCE_QUOTE_DIRECTIVE
         constraints = task.parameters.get("constraints", [])
         if constraints:
             prompt_content += "\n\n" + "\n".join(constraints)
@@ -429,6 +441,7 @@ def run_extraction(self, task_id: str):
         # _chunk_document) — most documents are short and pass through as a
         # single chunk, so this is a no-op for today's typical corpus
         units = [(f, chunk) for f in valid_mds for chunk in _chunk_document(_clean(f.converted_md or ""))]
+        documents = {f.id: SourceDocument.from_file(f) for f in valid_mds}
         total_units = len(units)
 
         task.progress = {"stage": f"extracting files 0/{total_units} (parallel ×{max_workers})", "pct": 20}
@@ -444,7 +457,7 @@ def run_extraction(self, task_id: str):
                 try:
                     single = future.result()
                     if isinstance(single, dict):
-                        all_results.append(single)
+                        all_results.append(attach_sources(single, [documents[f.id]]))
                 except Exception:
                     logger.exception("extract_ontology failed for file %s", getattr(f, "id", f))
                 completed += 1
@@ -481,6 +494,8 @@ def run_extraction(self, task_id: str):
             task.progress = {"stage": "calling LLM (combined fallback)", "pct": 55}
             db.commit()
             result = extract_ontology(combined_text, prompt_content, config_dict, model_name)
+            if isinstance(result, dict):
+                attach_sources(result, list(documents.values()))
 
         # ── Fix 5: calibrate confidence before validation ────────────────────
         result = _calibrate_confidence(result)
@@ -555,6 +570,13 @@ def run_extraction(self, task_id: str):
             if e.name_en:
                 entity_name_to_id[e.name_en] = e.id
 
+        # (element_kind, element_id) -> sources, saved once every element has its id
+        element_sources: dict[tuple[str, str], list[dict]] = {}
+
+        def _collect_sources(kind: str, element_id: str, item: dict) -> None:
+            found = element_sources.setdefault((kind, element_id), [])
+            found.extend(s for s in item.get(SOURCES_KEY) or [] if s not in found)
+
         for e_data in result.get("entities", []):
             if not isinstance(e_data, dict):
                 continue
@@ -598,6 +620,7 @@ def run_extraction(self, task_id: str):
                 db.add(ent)
                 existing_ent_map[name_cn] = ent
 
+            _collect_sources("entity", eid, e_data)
             entity_name_to_id[name_cn] = eid
             if e_data.get("name_en"):
                 entity_name_to_id[e_data["name_en"]] = eid
@@ -654,14 +677,19 @@ def run_extraction(self, task_id: str):
                 )
                 instance_by_id[stable_id] = instance
                 db.merge(instance)
+            _collect_sources("instance", stable_id, inst_data)
             instance_name_to_id[inst_name] = stable_id
             instance_id_to_entity_id[stable_id] = concept_id
         db.commit()
 
         # ── Fix 2+4: upsert relations (by source_id, target_id, type) ────────
         existing_rels    = db.query(Relation).filter(Relation.ontology_id == task.ontology_id).all()
-        existing_rel_set = {(r.source_entity, r.target_entity, r.type) for r in existing_rels}
-        relation_id_by_key: dict = {(r.source_entity, r.target_entity, r.type): r.id for r in existing_rels}
+        # the type is compared through relation_type_key: a re-run writing
+        # `uses` must find the `USES` relation already stored
+        from app.services.llm_service import relation_type_key
+        relation_id_by_key: dict = {}
+        for r in sorted(existing_rels, key=lambda r: (r.created_at is None, r.created_at)):
+            relation_id_by_key.setdefault((r.source_entity, r.target_entity, relation_type_key(r.type)), r.id)
 
         for rel in result.get("relations", []):
             src_name = rel.get("source") or rel.get("source_entity", "")
@@ -672,15 +700,17 @@ def run_extraction(self, task_id: str):
             # Reject fuzzy Chinese relation types — must be semantic English
             if rel_type in ("关联", "未知", "相关", "其他", "") or not rel_type.isascii():
                 continue
-            if src_id and tgt_id and (src_id, tgt_id, rel_type) not in existing_rel_set:
+            rel_key = (src_id, tgt_id, relation_type_key(rel_type))
+            if src_id and tgt_id and rel_key not in relation_id_by_key:
                 new_rel_id = str(uuid.uuid4())
                 db.add(Relation(
                     id=new_rel_id, ontology_id=task.ontology_id,
                     source_entity=src_id, target_entity=tgt_id,
                     type=rel_type, confidence=rel.get("confidence", 0.85),
                 ))
-                existing_rel_set.add((src_id, tgt_id, rel_type))
-                relation_id_by_key[(src_id, tgt_id, rel_type)] = new_rel_id
+                relation_id_by_key[rel_key] = new_rel_id
+            if src_id and tgt_id and rel_key in relation_id_by_key:
+                _collect_sources("relation", relation_id_by_key[rel_key], rel)
 
         # instance_relations below may reuse any of the relations just added
         # via relation_id_by_key as their relation_definition_id FK — flush
@@ -694,8 +724,8 @@ def run_extraction(self, task_id: str):
         from app.models.entity_instance_relation import EntityInstanceRelation
         existing_inst_rels = db.query(EntityInstanceRelation).filter(
             EntityInstanceRelation.ontology_id == task.ontology_id).all()
-        existing_inst_rel_set = {
-            (r.source_instance_id, r.target_instance_id, r.relation_definition_id)
+        inst_rel_id_by_key = {
+            (r.source_instance_id, r.target_instance_id, r.relation_definition_id): r.id
             for r in existing_inst_rels
         }
 
@@ -713,7 +743,7 @@ def run_extraction(self, task_id: str):
             tgt_concept_id = instance_id_to_entity_id.get(tgt_iid)
             if not src_concept_id or not tgt_concept_id:
                 continue
-            concept_key = (src_concept_id, tgt_concept_id, ir_type)
+            concept_key = (src_concept_id, tgt_concept_id, relation_type_key(ir_type))
             rel_def_id = relation_id_by_key.get(concept_key)
             if not rel_def_id:
                 rel_def_id = str(uuid.uuid4())
@@ -722,21 +752,23 @@ def run_extraction(self, task_id: str):
                     source_entity=src_concept_id, target_entity=tgt_concept_id,
                     type=ir_type, confidence=ir.get("confidence", 0.8),
                 ))
-                existing_rel_set.add(concept_key)
                 relation_id_by_key[concept_key] = rel_def_id
                 # the FK from entity_instance_relations to relations must see
                 # this row on insert — flush now rather than trust autoflush
                 # ordering across the two tables
                 db.flush()
             edge_key = (src_iid, tgt_iid, rel_def_id)
-            if edge_key not in existing_inst_rel_set:
+            if edge_key not in inst_rel_id_by_key:
+                inst_rel_id_by_key[edge_key] = str(uuid.uuid4())
                 db.add(EntityInstanceRelation(
-                    id=str(uuid.uuid4()), ontology_id=task.ontology_id,
+                    id=inst_rel_id_by_key[edge_key], ontology_id=task.ontology_id,
                     source_instance_id=src_iid, target_instance_id=tgt_iid,
                     relation_definition_id=rel_def_id,
                     properties={"confidence": ir.get("confidence", 0.8)},
                 ))
-                existing_inst_rel_set.add(edge_key)
+            _collect_sources("instance_relation", inst_rel_id_by_key[edge_key], ir)
+
+        save_sources(db, task.ontology_id, element_sources)
 
         # ── Keyword matching helpers (unchanged) ─────────────────────────────
         all_entity_names = [
@@ -974,12 +1006,15 @@ def _sync_neo4j(db, ontology_id: str) -> None:
         from app.models.entity_instance import EntityInstance
         from app.models.entity_instance_relation import EntityInstanceRelation
 
+        from app.services.llm_service import relation_type_key
+
         svc = Neo4jService()
         if not svc.available:
             return
 
         entities = db.query(Entity).filter(Entity.ontology_id == ontology_id).all()
         if not entities:
+            svc.delete_stale(ontology_id, node_ids=[], edge_ids=[])
             svc.close()
             return
 
@@ -1012,7 +1047,7 @@ def _sync_neo4j(db, ontology_id: str) -> None:
         for r in relations:
             src_type = entity_type_map.get(r.source_entity, "OntologyEntity")
             tgt_type = entity_type_map.get(r.target_entity, "OntologyEntity")
-            rel_type = (r.type or "RELATED").upper().replace(" ", "_").replace("-", "_")
+            rel_type = relation_type_key(r.type)
             svc.upsert_relation(
                 src_label=src_type, src_key=r.source_entity,
                 tgt_label=tgt_type, tgt_key=r.target_entity,
@@ -1045,7 +1080,7 @@ def _sync_neo4j(db, ontology_id: str) -> None:
         for ir in inst_relations:
             src_label = instance_label_map.get(ir.source_instance_id, "OntologyEntityInstance")
             tgt_label = instance_label_map.get(ir.target_instance_id, "OntologyEntityInstance")
-            rel_type = (relation_type_by_id.get(ir.relation_definition_id) or "RELATED").upper().replace(" ", "_").replace("-", "_")
+            rel_type = relation_type_key(relation_type_by_id.get(ir.relation_definition_id))
             svc.upsert_relation(
                 src_label=src_label, src_key=ir.source_instance_id,
                 tgt_label=tgt_label, tgt_key=ir.target_instance_id,
@@ -1053,6 +1088,13 @@ def _sync_neo4j(db, ontology_id: str) -> None:
                 props={"id": ir.id, "ontology_id": ontology_id, **(ir.properties or {})},
             )
 
+        # the graph mirrors the tables: what a re-run or a deletion removed
+        # there leaves the graph too
+        svc.delete_stale(
+            ontology_id,
+            node_ids=[e.id for e in entities] + [inst.id for inst in instances],
+            edge_ids=[r.id for r in relations] + [ir.id for ir in inst_relations],
+        )
         svc.close()
     except Exception:
         logger.warning("Neo4j sync failed for ontology %s; extraction result unaffected", ontology_id, exc_info=True)

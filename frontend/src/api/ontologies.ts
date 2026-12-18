@@ -65,6 +65,23 @@ export const ontologyApi = {
     URL.revokeObjectURL(url)
   },
 
+  /** Open a source cited by an Agent answer: a PDF in `tab` at `page`, any
+   * other format as a download. Plain links would omit the Bearer token. */
+  openFile: async (oid: string, fid: string, filename: string, tab: Window | null, page: number | null) => {
+    const blob = await apiClient.get<Blob>(`/ontologies/${oid}/files/${fid}/content`, { responseType: 'blob' })
+    const url = URL.createObjectURL(blob)
+    if (tab) {
+      tab.location.href = page == null ? url : `${url}#page=${page}`
+    } else {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      a.click()
+    }
+    // the new tab still has to read it
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  },
+
   // Audit
   startAudit: (oid: string, body: { model_id: string; model_name: string }) =>
     apiClient.post<{ task_id: string }>(`/ontologies/${oid}/audit`, body),

@@ -2,6 +2,7 @@ import os
 import uuid
 import logging
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from app.deps import get_db, get_current_user, require_admin, require_editor
 from app.i18n import tr
@@ -128,6 +129,20 @@ async def upload_file(
             except OSError:
                 logger.warning("failed to clean up rejected upload %s", save_path, exc_info=True)
         raise
+
+@router.get("/{file_id}/content", response_class=FileResponse)
+def download_file(ontology_id: str, file_id: str, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    """Original file, opened from the sources cited by an Agent answer."""
+    _grant(db, current_user, ontology_id, "read")
+    f = db.query(UploadedFile).filter(UploadedFile.id == file_id, UploadedFile.ontology_id == ontology_id).first()
+    if not f or not os.path.isfile(f.file_path):
+        raise HTTPException(404, "File not found")
+    # the stored MIME type was declared by whoever uploaded the file: only a
+    # PDF is displayed by the browser, anything else is downloaded
+    if f.file_path.lower().endswith(".pdf"):
+        return FileResponse(f.file_path, media_type="application/pdf", filename=f.filename,
+                            content_disposition_type="inline")
+    return FileResponse(f.file_path, media_type="application/octet-stream", filename=f.filename)
 
 @router.delete("/{file_id}", status_code=204)
 def delete_file(ontology_id: str, file_id: str, db: Session = Depends(get_db), current_user=Depends(require_admin)):

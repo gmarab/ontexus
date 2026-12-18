@@ -124,6 +124,8 @@ class AgentMessage(Base):
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     ordinal: Mapped[int] = mapped_column(BigInteger, nullable=False)
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # document sources the answer cites (app.services.runtime.citations)
+    citations: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

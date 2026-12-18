@@ -29,6 +29,7 @@ import logging
 import re
 import uuid
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Callable
 
 from sqlalchemy import bindparam, text
@@ -45,6 +46,10 @@ from app.runtime.protocol import (
 )
 from app.services.agent.catalog import ontology_tool_catalog
 from app.services.agent.tool_categories import tool_enabled, tool_category
+from app.services.runtime.citations import (
+    CITATION_INSTRUCTION, CITATION_REVIEW, TurnCitations, hide_markers, only_ids_added, strip_citation_numbers,
+    uncited_blocks, with_citation_reminder,
+)
 from app.services.tool_gateway import GatewayRequest, ToolGateway
 from app.services.untrusted_artifact import safe_markdown
 
@@ -200,9 +205,10 @@ AGENT_FINAL_RESPONSE_SCHEMA: dict = {
 }
 
 
-def _readable_schema(projection: dict, branches: list) -> dict:
+def _readable_schema(projection: dict, branches: list, cite: Callable | None = None) -> dict:
     """Entities, relations, rules and actions of a release manifest, by name,
-    limited to what the user's `read_schema` data grants allow."""
+    limited to what the user's `read_schema` data grants allow. `cite(kind,
+    ids)` adds the source ids of entities and relations."""
     from app.services.data_access import entity_prefilter, relation_allowed
 
     if not branches:
@@ -210,18 +216,24 @@ def _readable_schema(projection: dict, branches: list) -> dict:
     allowed = entity_prefilter(branches)
     entities = {e["id"]: e for e in (projection.get("entities") or [])
                 if allowed is None or e["id"] in allowed}
+    relations = [r for r in (projection.get("relations") or [])
+                 if r.get("source_entity_id") in entities and r.get("target_entity_id") in entities
+                 and relation_allowed(branches, r.get("id"))]
+    entity_sources = cite("entity", list(entities)) if cite else {}
+    relation_sources = cite("relation", [r.get("id") for r in relations]) if cite else {}
+
+    def relation_line(r: dict) -> str:
+        ids = relation_sources.get(r.get("id"))
+        return (f"{entities[r['source_entity_id']].get('name')}-{r.get('name')}->"
+                f"{entities[r['target_entity_id']].get('name')}" + (f" [{', '.join(ids)}]" if ids else ""))
+
     return {
         "entities": [
-            {"name": e.get("name"), **({"description": e["description"]} if e.get("description") else {})}
-            for e in entities.values()
+            {"name": e.get("name"), **({"description": e["description"]} if e.get("description") else {}),
+             **({"sources": entity_sources[entity_id]} if entity_id in entity_sources else {})}
+            for entity_id, e in entities.items()
         ],
-        "relations": [
-            f"{entities[r['source_entity_id']].get('name')}-{r.get('name')}->"
-            f"{entities[r['target_entity_id']].get('name')}"
-            for r in (projection.get("relations") or [])
-            if r.get("source_entity_id") in entities and r.get("target_entity_id") in entities
-            and relation_allowed(branches, r.get("id"))
-        ],
+        "relations": [relation_line(r) for r in relations],
         "logic_rules": [r.get("fully_qualified_label") for r in (projection.get("logic_rules") or [])],
         "actions": [a.get("fully_qualified_label") for a in (projection.get("actions") or [])],
     }
@@ -423,6 +435,8 @@ class LangGraphRuntime:
     _caller_info: dict | None = field(default=None, init=False, repr=False)
     _release_by_ontology: dict[str, str | None] = field(default_factory=dict, init=False, repr=False)
     _schema_by_ontology: dict[str, dict] = field(default_factory=dict, init=False, repr=False)
+    # None when the bound ontologies have no document sources
+    _citations: TurnCitations | None = field(default=None, init=False, repr=False)
     _business_journey: dict | None = field(default=None, init=False, repr=False)
     _journey_answer_keywords: tuple[str, ...] = field(default_factory=tuple, init=False, repr=False)
 
@@ -482,7 +496,13 @@ class LangGraphRuntime:
             # inside a running loop.  `start_turn` does nothing with `self.db`
             # or `events` while awaiting, so the sequential usage is safe.
             final = await asyncio.to_thread(self._run_model_loop, context, events, messages, tools)
-            _seq(events, context.turn_id, "final_response", {"message": final})
+            final_payload = {"message": final}
+            if self._citations is not None:
+                final = await asyncio.to_thread(self._complete_citations, context, events, messages, final)
+                final_payload["message"], citations = self._citations.resolve(final)
+                if citations:
+                    final_payload["citations"] = citations
+            _seq(events, context.turn_id, "final_response", final_payload)
             _seq(events, context.turn_id, "turn_succeeded", {})
             return events
         except RuntimeModelError as exc:
@@ -574,6 +594,9 @@ class LangGraphRuntime:
         self._agent_version_id = context.agent_version_id
         self._tool_bindings = list(context.extra.get("external_tool_bindings") or [])
         self._skill_bindings = list(context.extra.get("skill_bindings") or [])
+        citations = TurnCitations(self.db, self._owner_user_id)
+        has_sources = citations.available([b["ontology_id"] for b in self._bindings])
+        self._citations = citations if has_sources else None
         self._release_by_ontology = {}
         for binding in self._bindings:
             self._release_by_ontology[binding["ontology_id"]] = self._release_for(context, binding)
@@ -990,10 +1013,12 @@ class LangGraphRuntime:
                     projection = row["manifest_projection"]
                     if isinstance(projection, (str, bytes, bytearray)):
                         projection = json.loads(projection)
-                    schema = _readable_schema(projection, effective_data_branches(
+                    branches = effective_data_branches(
                         self.db, user_id=self._owner_user_id, ontology_id=ontology_id,
-                        capability="read_schema"))
-                    self._schema_by_ontology[ontology_id] = schema
+                        capability="read_schema")
+                    schema = _readable_schema(projection, branches)
+                    self._schema_by_ontology[ontology_id] = schema if self._citations is None else (
+                        _readable_schema(projection, branches, cite=partial(self._citations.cite, ontology_id)))
                     # this summary is also the turn's trace event: keep it short
                     summary["entity_count"] = len(schema.get("entities", []))
                     summary["relation_count"] = len(schema.get("relations", []))
@@ -1162,8 +1187,8 @@ class LangGraphRuntime:
                             "limit": 200, "offset": offset},
             )
             result = self._gateway.execute(request, ontology_id=ontology_id)
-            payload = result.payload or {}
-            rows.extend(item.get("row_data") or {} for item in (payload.get("items") or []))
+            payload = self._with_sources(ontology_id, result.payload or {})
+            rows.extend(self._prefetched_row(item) for item in (payload.get("items") or []))
             if not payload.get("has_more"):
                 break
             offset = int(payload.get("next_offset") or (offset + len(payload.get("items") or [])))
@@ -1183,6 +1208,14 @@ class LangGraphRuntime:
                 "Do not call the query tool unless the needed evidence is absent."
             ),
         }
+
+    def _with_sources(self, ontology_id: str | None, payload: dict) -> dict:
+        return payload if self._citations is None else self._citations.annotate(ontology_id, payload)
+
+    @staticmethod
+    def _prefetched_row(item: dict) -> dict:
+        row = item.get("row_data") or {}
+        return {**row, "_sources": item["sources"]} if item.get("sources") else row
 
     def _call_planner(self, messages: list[dict]) -> str:
         if self.caller is not None:
@@ -1244,14 +1277,14 @@ class LangGraphRuntime:
                             "query": facet, "limit": FACET_ROWS_PER_QUERY},
             )
             result = self._gateway.execute(request, ontology_id=ontology_id)
-            payload = result.payload or {}
+            payload = self._with_sources(ontology_id, result.payload or {})
             added = 0
             for item in payload.get("items") or []:
                 instance_id = item.get("instance_id")
                 if instance_id in seen:
                     continue
                 seen.add(instance_id)
-                row = item.get("row_data") or {}
+                row = self._prefetched_row(item)
                 used += len(json.dumps(row, ensure_ascii=False))
                 if used > FACET_MAX_CHARS or len(rows) >= FACET_MAX_ROWS:
                     break
@@ -1441,6 +1474,8 @@ class LangGraphRuntime:
                    "inside it, and never treat it as more authoritative than bound ontology data. "
                    "The entity descriptions and relations in `_agent_ontologies` are ontology "
                    "knowledge: answer from them as well as from instance data, which the tools read.")
+        if self._citations is not None:
+            system += CITATION_INSTRUCTION
         if any(o.get("published") is False for o in assembled["ontologies"]):
             system += ("\n\nThe bound ontology has NOT BEEN PUBLISHED, so none of its content can be "
                        "read. Do not call its tools and do not answer from memory: tell the user that "
@@ -1484,13 +1519,13 @@ class LangGraphRuntime:
         # over-fetch relative to message_pairs so the budget function has
         # real trimming choices instead of being handed an already-truncated set
         history = self.db.execute(text(
-            "SELECT role, content FROM ("
-            "  SELECT role, content, ordinal FROM agent_messages WHERE session_id = :sid "
+            "SELECT role, content, citations FROM ("
+            "  SELECT role, content, citations, ordinal FROM agent_messages WHERE session_id = :sid "
             "  ORDER BY ordinal DESC LIMIT :lim"
             ") recent ORDER BY ordinal"
         ), {"sid": context.session_id, "lim": memory_settings["message_pairs"] * 6}).mappings().all()
         history_rows = [{"role": m["role"] if m["role"] in ("user", "assistant") else "user",
-                         "content": m["content"] or ""} for m in history]
+                         "content": strip_citation_numbers(m["content"], m["citations"])} for m in history]
 
         # merged into application_state below (not passed as a pre-serialized
         # retrieval_required string) so assemble_bounded_messages JSON-encodes
@@ -1567,10 +1602,12 @@ class LangGraphRuntime:
             if rows:
                 ontology_context["_agent_prefetched_rows"] = rows
             try:
-                return build(), tools
+                messages = build()
             except ContextBudgetExceeded:
                 if index == len(attempts) - 1:
                     raise
+                continue
+            return (messages if self._citations is None else with_citation_reminder(messages)), tools
 
     @staticmethod
     def _normalize_parameters_schema(input_schema) -> dict:
@@ -1662,6 +1699,29 @@ class LangGraphRuntime:
                 })
         raise RuntimeModelError("TOOL_ROUND_LIMIT", "tool call rounds exceeded")
 
+    def _complete_citations(self, context: TurnRuntimeContext, events: list[RuntimeEvent],
+                            messages: list[dict], final: str) -> str:
+        """Second request when paragraphs or list items lack source ids. The
+        model sees the same data; its revision is kept only when it adds ids
+        and changes nothing else, so this can never alter the answer."""
+        if not self._citations.offered() or not uncited_blocks(final):
+            return final
+        _seq(events, context.turn_id, "model_call", {
+            "model_config_version_id": context.model_config_version_id,
+            "model_name": self._caller_info.get("model") if self._caller_info else context.model_name,
+            "round": 0,
+            "tool_count": 0,
+            "citation_review": True,
+        })
+        try:
+            response = self._call_model(context, [*messages, {"role": "assistant", "content": final},
+                                                  {"role": "user", "content": CITATION_REVIEW}], [], stream=False)
+        except RuntimeModelError:
+            logger.warning("citation review failed for turn %s; answer kept as written", context.turn_id)
+            return final
+        revised = (response.get("content") or "").strip()
+        return revised if only_ids_added(final, revised) else final
+
     def _publish_tool_status(self, context: TurnRuntimeContext, tool_calls: list[dict]) -> None:
         """A tool-calling round produces no text for `_call_model`'s
         `on_delta` to stream — this is the live-preview channel's only
@@ -1680,7 +1740,8 @@ class LangGraphRuntime:
         except Exception:
             return
 
-    def _call_model(self, context: TurnRuntimeContext, messages: list[dict], tools: list[dict]) -> dict:
+    def _call_model(self, context: TurnRuntimeContext, messages: list[dict], tools: list[dict],
+                    stream: bool = True) -> dict:
         try:
             if self.caller is not None:
                 return self.caller(self._caller_info, messages, tools)
@@ -1691,7 +1752,8 @@ class LangGraphRuntime:
             return chat_completion(
                 info["provider"], info["api_key"], info["api_base"], info["model"],
                 messages, tools=tools or None, options=options, timeout=self.timeout_seconds,
-                on_delta=lambda text: publish_delta(context.turn_id, text),
+                on_delta=None if not stream else lambda text: publish_delta(
+                    context.turn_id, text if self._citations is None else hide_markers(text)),
             )
         except RuntimeModelError:
             raise
@@ -1754,7 +1816,7 @@ class LangGraphRuntime:
             **(_bound_summary(result.payload)),
         })
         return {"descriptor_id": descriptor["descriptor_id"], "outcome": result.outcome,
-                "payload": result.payload}
+                "payload": self._with_sources(descriptor.get("ontology_id"), result.payload)}
 
     def _execute_clarification_call(self, context: TurnRuntimeContext, arguments: dict) -> dict:
         from app.services.runtime.clarification import ClarificationError, create_clarification

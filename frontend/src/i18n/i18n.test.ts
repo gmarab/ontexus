@@ -23,6 +23,8 @@ const REQUIRED_AGENT_KEYS = [
   'agent.app.new_session',
   'agent.app.trace',
   'agent.app.ontology_access',
+  'agent.app.sources',
+  'agent.app.source_open_failed',
   'agent.prompt.generate',
   'agent.prompt.append',
   'agent.prompt.replace',

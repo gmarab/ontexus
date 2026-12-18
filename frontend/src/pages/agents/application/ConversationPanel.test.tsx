@@ -48,6 +48,20 @@ describe('P4A-CONVERSATION', () => {
     expect(screen.getByText('真实回答：库存充足')).toBeTruthy()
   })
 
+  it('lists the sources under the answer that cites them', () => {
+    const citations = [{ n: 1, ontology_id: 'o-1', file_id: 'f-1', filename: 'contratto.pdf', page: 7,
+      page_kind: 'page' as const, quotes: [] }]
+    renderPanel([
+      { id: 'm-1', session_id: 's-1', turn_id: 't-1', role: 'user', ordinal: 1, content: 'Quando scade?' },
+      { id: 'm-2', session_id: 's-1', turn_id: 't-1', role: 'assistant', ordinal: 2, content: 'A maggio [1].', citations },
+    ])
+    expect(screen.getByText('A maggio [1].')).toBeTruthy()
+    expect(screen.getAllByTestId('answer-sources')).toHaveLength(1)
+    expect(screen.getByTestId('answer-sources').textContent).toContain('contratto.pdf')
+    // the answer element keeps holding only the answer
+    expect(screen.getByTestId('journey-answer').textContent?.trim()).toBe('A maggio [1].')
+  })
+
   it('renders the streamed final_response message without the prefix', () => {
     const stream: StreamState = {
       ...initialStreamState, phase: 'terminal', terminal: true,

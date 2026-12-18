@@ -199,14 +199,12 @@ def agent_turn_execute(self, turn_id: str, dispatch_generation: int,
             return {"turn_id": turn_id, "status": "interrupted",
                     "events": [e.event_type for e in runtime_events]}
 
-        final_text = next(
-            (str(e.payload.get("message", "")) for e in reversed(runtime_events)
-             if e.payload.get("message")),
-            None,
-        )
+        final_payload = next((e.payload for e in reversed(runtime_events) if e.payload.get("message")), {})
+        final_text = str(final_payload["message"]) if final_payload else None
         content = final_text or f"Turn completed with {len(runtime_events)} runtime events."
         message_id = record_assistant_message(
-            db, session_id=row["session_id"], turn_id=turn_id, content=content)
+            db, session_id=row["session_id"], turn_id=turn_id, content=content,
+            citations=final_payload.get("citations"))
         finalize_turn_succeeded(
             db, turn_id=turn_id, session_id=row["session_id"],
             claim_generation=claim["claim_generation"], claim_token=claim_token,

@@ -62,7 +62,7 @@ def schema():
     engine = create_engine(TEST_DATABASE_URL)
     with engine.begin() as connection:
         connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-    assert _alembic(schema, "upgrade", "0020_agent_memory_recall_index").returncode == 0
+    assert _alembic(schema, "upgrade", "head").returncode == 0
     yield schema
     with engine.begin() as connection:
         connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
@@ -496,4 +496,25 @@ def test_purge_never_deletes_memory_still_part_of_open_conflict(schema):
     assert session.execute(text(
         "SELECT count(*) FROM agent_memories WHERE id = 'mem-a'"
     )).scalar_one() == 1
+    session.close()
+
+
+def test_redaction_removes_the_quoted_sources_with_the_answer(schema):
+    from app.services.retention.fixed_policy import claim_purge_job, run_fixed_purge
+
+    session = _session(schema)
+    _seed_turn(session, turn_id="t-1", age_days=0)  # recent turn: its messages are not deleted
+    session.execute(text(
+        "INSERT INTO agent_messages (id, session_id, turn_id, role, ordinal, content, citations, created_at) "
+        "VALUES ('m-old', 's-1', 't-1', 'assistant', 9, 'answer [1]', '[{\"n\": 1, \"quotes\": [\"secret\"]}]', :ts)"
+    ), {"ts": datetime.now(timezone.utc) - timedelta(days=365)})
+    session.execute(text(
+        "INSERT INTO agent_purge_jobs (id, security_domain_id, purge_class, cursor_time, batch_size, generation) "
+        "VALUES ('j-1', :dom, 'turn', now(), 500, 0)"
+    ), {"dom": DEFAULT_DOMAIN})
+    session.commit()
+    claim = claim_purge_job(session, security_domain_id=DEFAULT_DOMAIN, purge_class="turn")
+    run_fixed_purge(session, security_domain_id=DEFAULT_DOMAIN, job_id=claim["id"], claim_token=claim["claim_token"])
+    assert session.execute(text(
+        "SELECT content, citations FROM agent_messages WHERE id = 'm-old'")).one() == (None, None)
     session.close()
