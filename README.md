@@ -61,7 +61,7 @@ In Ontexus, every ontology is made of these building blocks:
 - **Auto mapping engine** — dataset → entity type, column → property, FK → link type, with cardinality inference
 - **Cross-dataset link inference** — exact FK matching, value normalization (`SUP-001` ↔ `SUP001`), alternate-key matching (e.g. document mentions of company names linking to Supplier entities), optional LLM-assisted semantic linking (`ENABLE_LLM_FK_DETECTION=1`)
 - **Logic & Action discovery** — rules and actions are discovered from mappings, schema constraints, state fields and relations, then go through draft → review → publish
-- **Knowledge graph** — interactive Cytoscape.js mesh view with isolated-node toggle; Neo4j-backed when available, SQLite fallback otherwise
+- **Knowledge graph** — interactive Cytoscape.js mesh view of the ontology's concepts and relations, with isolated-node toggle
 - **Search** — keyword search (SQL fallback when ChromaDB is down) and semantic search (ChromaDB)
 
 ### Quality Audit (ReAct Agent)
@@ -80,7 +80,7 @@ In Ontexus, every ontology is made of these building blocks:
 - **Prompt management** — versioned domain prompts with one-click template generation
 - **Data management** — structured data browser with curated dataset detail panel, row-level editing, and review workflow
 - **Export** — JSON, YAML, CSV, Turtle (RDF), HTML
-- **Graceful degradation** — Neo4j / MinIO / ChromaDB / Redis are all optional; the system falls back to SQLite + local file storage + synchronous runs
+- **Graceful degradation** — MinIO / ChromaDB / Redis are all optional; the system falls back to local file storage + synchronous runs
 - **Multi-language UI** — English / Chinese toggle
 - **User management** — JWT auth, admin/editor roles; curated approval is admin-only
 
@@ -94,7 +94,6 @@ In Ontexus, every ontology is made of these building blocks:
 | Backend | FastAPI, SQLAlchemy, Alembic |
 | Metadata DB | SQLite (dev) / PostgreSQL (prod) |
 | Object storage | MinIO (optional, local-file fallback) |
-| Graph DB | Neo4j (optional, SQLite fallback) |
 | Vector DB | ChromaDB (optional) |
 | Task queue | Celery + Redis (optional, synchronous fallback) |
 | LLM clients | OpenAI SDK, Anthropic SDK |
@@ -119,7 +118,7 @@ cp .env.example .env          # edit secrets before production use
 docker compose -f docker-compose.v2.yml up --build
 ```
 
-This starts PostgreSQL, Redis, Neo4j, MinIO, ChromaDB, backend and frontend.
+This starts PostgreSQL, Redis, MinIO, ChromaDB, backend and frontend.
 A dedicated `migration` service runs `run_migrations.py upgrade head` against
 an empty database first; backend/worker services wait for it to complete
 successfully (Compose `service_completed_successfully`) before starting.
@@ -144,7 +143,7 @@ npm install
 npm run dev
 ```
 
-Neo4j / MinIO / ChromaDB / Redis are optional — without them the app uses SQLite graph fallback, local file storage and synchronous pipeline runs.
+MinIO / ChromaDB / Redis are optional — without them the app uses local file storage and synchronous pipeline runs.
 
 ### Release gate (local)
 
@@ -209,7 +208,6 @@ ontexus/
 │   │   │   └── v2/
 │   │   │       ├── pipeline/  # Transform engine, routes A/B/C, steps
 │   │   │       ├── mapping/   # Auto mapper, FK & alternate-key link inference
-│   │   │       ├── graph/     # Neo4j service, Cypher validation, analytics
 │   │   │       ├── curated/   # Quality scoring, review workflow
 │   │   │       └── vector/    # ChromaDB service
 │   │   └── tasks/             # Celery tasks (pipeline run, sync, extraction)
@@ -224,7 +222,7 @@ ontexus/
 │       └── api/                # Axios clients (v1 + v2)
 ├── scripts/
 │   └── data/                   # Data import & entity-linking scripts (SNOMED, supply chain)
-├── docker-compose.v2.yml       # Full stack: Postgres + Redis + Neo4j + MinIO + Chroma
+├── docker-compose.v2.yml       # Full stack: Postgres + Redis + MinIO + Chroma
 ├── litellm_config.yaml         # LiteLLM proxy configuration
 ├── ONTOLOGY.md                 # Comprehensive architecture guide
 └── test_data/                  # Sample datasets and E2E acceptance scripts
@@ -246,7 +244,6 @@ FIRST_ADMIN_PASSWORD=admin123
 
 # Optional services (graceful fallback when absent)
 REDIS_URL=redis://localhost:6379/0
-NEO4J_URI=bolt://localhost:7687
 MINIO_ENDPOINT=localhost:9000
 CHROMA_HOST=localhost
 

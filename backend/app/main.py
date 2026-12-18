@@ -1,7 +1,7 @@
 """
 Ontexus API v2
 
-架构：FastAPI + PostgreSQL + Neo4j + ChromaDB + MinIO + Celery/Redis
+架构：FastAPI + PostgreSQL + ChromaDB + MinIO + Celery/Redis
 v2 新增：Pipelines 全链路（Connection→Dataset→Transform→Curated→Mapping）
 v1 兼容：/api/v1/* 路由全部保留
 
@@ -137,12 +137,6 @@ def _seed_db():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _seed_db()
-    # 初始化 Neo4j 索引（后台执行，不阻塞启动）
-    try:
-        from app.services.v2.graph.index_setup import setup_indexes
-        setup_indexes()
-    except Exception:
-        logger.warning("Neo4j index setup skipped (unavailable); startup continues", exc_info=True)
     yield
 
 app = FastAPI(title="Ontexus API", version="0.1.0", lifespan=lifespan)
@@ -251,7 +245,6 @@ def health(db: Session = Depends(get_db)):
     checks = {
         "status": "ok",
         "db": "unknown",
-        "neo4j": "unknown",
         "minio": "unknown",
         "chroma": "unknown",
     }
@@ -262,19 +255,6 @@ def health(db: Session = Depends(get_db)):
         checks["db"] = "ok"
     except Exception:
         checks["db"] = "error"
-
-    # Neo4j check
-    try:
-        from neo4j import GraphDatabase
-        driver = GraphDatabase.driver(
-            settings.neo4j_uri,
-            auth=(settings.neo4j_user, settings.neo4j_password),
-        )
-        driver.verify_connectivity()
-        driver.close()
-        checks["neo4j"] = "ok"
-    except Exception:
-        checks["neo4j"] = "unavailable"
 
     # MinIO check
     try:

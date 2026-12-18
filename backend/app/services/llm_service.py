@@ -16,7 +16,7 @@ VAGUE_RELATION_TYPES = frozenset({
 
 def relation_type_key(rel_type: str | None) -> str:
     """Comparison key of a relation type: `uses`, `USES` and `Uses` are one type,
-    so are `IS-A`, `IS_A` and `is a`. Same rule as the Neo4j edge type."""
+    so are `IS-A`, `IS_A` and `is a`."""
     return (rel_type or "RELATED").strip().upper().replace(" ", "_").replace("-", "_")
 
 

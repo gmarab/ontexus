@@ -65,7 +65,6 @@ def test_every_simple_mode_step_is_english_and_carries_the_rule(calls):
 
 def test_pipeline_mode_prompts_are_english_and_carry_the_rule(calls, monkeypatch):
     from app.services import model_config_selector
-    from app.services.v2.graph.nl2cypher import NL2CypherService
     from app.services.v2.mapping.auto_mapper import AutoMapper
     from app.services.v2.mapping.mapping_service import MappingService
     from app.services.v2.pipeline.steps import md_to_structured
@@ -85,9 +84,7 @@ def test_pipeline_mode_prompts_are_english_and_carry_the_rule(calls, monkeypatch
     assert all("[OUTPUT LANGUAGE]" in c for c in calls)
 
     service._llm_detect_fk(["fornitore"], "Supplier", "fornitori")
-    nl = NL2CypherService()
-    nl._llm_translate("Quali sono i fornitori?", {})
-    assert len(calls) == 5
+    assert len(calls) == 4
 
     enrich: list[str] = []
     monkeypatch.setattr(md_to_structured, "_call_with_model",

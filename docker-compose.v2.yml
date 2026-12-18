@@ -25,20 +25,6 @@ services:
       timeout: 5s
       retries: 5
 
-  neo4j:
-    image: neo4j:5.20-community
-    ports:
-      - "7470:7474"
-      - "7680:7687"
-    environment:
-      NEO4J_AUTH: neo4j/ontexus123
-    volumes: [neo4j_data:/data]
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 10
-
   # S3-compatible store. Service name stays "minio" (MINIO_ENDPOINT, the
   # minio Python client); minio/minio images are no longer pullable.
   minio:
@@ -89,8 +75,6 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       minio:
         condition: service_healthy
       chromadb:
@@ -120,8 +104,6 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       minio:
         condition: service_healthy
       chromadb:
@@ -145,8 +127,6 @@ services:
       migration:
         condition: service_completed_successfully
       redis:
-        condition: service_healthy
-      neo4j:
         condition: service_healthy
       minio:
         condition: service_healthy
@@ -172,8 +152,6 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       minio:
         condition: service_healthy
       chromadb:
@@ -198,8 +176,6 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       minio:
         condition: service_healthy
       chromadb:
@@ -218,8 +194,6 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       minio:
         condition: service_healthy
       chromadb:
@@ -236,8 +210,6 @@ services:
       migration:
         condition: service_completed_successfully
       redis:
-        condition: service_healthy
-      neo4j:
         condition: service_healthy
       minio:
         condition: service_healthy
@@ -256,8 +228,6 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
       minio:
         condition: service_healthy
       chromadb:
@@ -273,8 +243,6 @@ services:
       migration:
         condition: service_completed_successfully
       redis:
-        condition: service_healthy
-      neo4j:
         condition: service_healthy
       minio:
         condition: service_healthy
@@ -294,6 +262,5 @@ services:
 
 volumes:
   pg_data:
-  neo4j_data:
   minio_data:
   chroma_data:

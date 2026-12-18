@@ -249,7 +249,7 @@ if (targetCurated && ontoId) {
   const mappingId = createMappingRes?.body?.mapping_id;
   console.log(`  Mapping ID: ${mappingId?.slice(0,8) ?? '?'}`);
 
-  // Apply Mapping → 写入 Neo4j（传递样本数据）
+  // Apply Mapping → 写入图谱（传递样本数据）
   if (mappingId) {
     console.log('\n✅ [10] Apply Mapping → 写入图谱...');
     const applyRes = await apiCall('POST', `/api/v2/ontologies/${ontoId}/mappings/${mappingId}/apply`,

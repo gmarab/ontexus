@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-v1 (SQLite) → v2 (PostgreSQL + Neo4j + ChromaDB) 数据迁移脚本
+v1 (SQLite) → v2 (PostgreSQL + ChromaDB) 数据迁移脚本
 
 用法：
   python scripts/migrate_v1_to_v2.py \
@@ -45,8 +45,6 @@ class MigrationStats:
     files: int = 0
     prompts: int = 0
     model_configs: int = 0
-    neo4j_nodes: int = 0
-    neo4j_edges: int = 0
     chroma_docs: int = 0
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -62,8 +60,6 @@ class MigrationStats:
                 "files": self.files,
                 "prompts": self.prompts,
                 "model_configs": self.model_configs,
-                "neo4j_nodes": self.neo4j_nodes,
-                "neo4j_edges": self.neo4j_edges,
                 "chroma_docs": self.chroma_docs,
             },
             "errors": self.errors,
@@ -95,7 +91,7 @@ class V1ToV2Migrator:
     迁移流程：
     1. 连接 v1 SQLite 和 v2 PostgreSQL
     2. 按依赖顺序迁移：users → prompts → model_configs → ontologies+entities+relations
-    3. 对每个本体，额外将实体/关系同步至 Neo4j 和 ChromaDB（可选，失败仅记录警告）
+    3. 对每个本体，额外将实体同步至 ChromaDB（可选，失败仅记录警告）
     """
 
     def __init__(self, v1_db_path: str, pg_url: str, dry_run: bool = False):
@@ -225,7 +221,7 @@ class V1ToV2Migrator:
             logger.warning(f"模型配置迁移部分失败: {e}")
 
     def _migrate_ontologies_and_entities(self):
-        """迁移本体及其实体、关系，同时写入 Neo4j 和 ChromaDB（可选）
+        """迁移本体及其实体、关系，同时写入 ChromaDB（可选）
 
         字段映射：
           entities.properties_json (TEXT) → properties (dict)
@@ -282,10 +278,7 @@ class V1ToV2Migrator:
                             self._v2_session.merge(Entity(**ent_data))
                     self._v2_session.commit()
 
-                    # 5. 写入 Neo4j（失败仅警告）
-                    self._sync_to_neo4j(ont_id, list(entities), list(relations))
-
-                    # 6. 写入 ChromaDB（失败仅警告）
+                    # 5. 写入 ChromaDB（失败仅警告）
                     self._sync_to_chroma(ont_id, list(entities))
 
                 self.stats.entities += len(entities)
@@ -356,22 +349,7 @@ class V1ToV2Migrator:
 
         return row
 
-    # ── Neo4j / ChromaDB 同步 ────────────────────────────────────────
-
-    def _sync_to_neo4j(self, ontology_id: str, entities: list, relations: list):
-        """将实体和关系同步至 Neo4j，失败仅记录警告"""
-        try:
-            from app.services.v2.legacy_extraction_bridge import LegacyExtractionBridge
-
-            bridge = LegacyExtractionBridge()
-            ent_dicts = [dict(e) for e in entities]
-            rel_dicts = [dict(r) for r in relations]
-            bridge.sync_to_neo4j(ontology_id, ent_dicts, rel_dicts)
-            self.stats.neo4j_nodes += len(entities)
-            self.stats.neo4j_edges += len(relations)
-        except Exception as e:
-            self.stats.warnings.append(f"Neo4j 同步失败（{ontology_id}）: {e}")
-            logger.warning(f"Neo4j 同步失败（{ontology_id}）: {e}")
+    # ── ChromaDB 同步 ────────────────────────────────────────
 
     def _sync_to_chroma(self, ontology_id: str, entities: list):
         """将实体同步至 ChromaDB 向量库，失败仅记录警告"""

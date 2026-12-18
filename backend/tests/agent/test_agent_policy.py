@@ -121,6 +121,6 @@ def test_unknown_operation_fails_closed():
     from app.services.agent.policy import operation_capabilities
     from app.services.agent.catalog import unknown_capability_fails_closed
     assert operation_capabilities("DELETE", "/api/v1/ontologies/x") == frozenset()
-    assert operation_capabilities("POST", "/api/v2/ontologies/{ontology_id}/graph/cypher") == frozenset({"traverse_relations"})
+    assert operation_capabilities("GET", "/api/v2/ontologies/{ontology_id}/graph") == frozenset({"traverse_relations"})
     assert unknown_capability_fails_closed({"discover", "run"}) is True
     assert unknown_capability_fails_closed({"discover", "sudo"}) is False

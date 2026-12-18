@@ -77,8 +77,6 @@ def test_build_all_reads_every_curated_row(db, admin_user):
 
     with patch("app.services.v2.dataset_service.DatasetService.preview", _limited_preview(rows)), \
             patch.object(MappingService, "_rows_to_instances", count_rows), \
-            patch.object(MappingService, "_write_neo4j", side_effect=lambda _s, _c, ents: len(ents), autospec=True), \
-            patch.object(MappingService, "_write_neo4j_relations", return_value=None), \
             patch("app.services.v2.vector.chroma_service.ChromaService.upsert_entities", return_value=None):
         MappingService(db).build_all(onto.id)
     assert seen == [ROWS]

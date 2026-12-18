@@ -2,8 +2,8 @@
 
 Every mapping create/apply/apply-from-dataset/build-all/link-mapping writer
 from the shared mutation inventory goes through
-`OntologyWorkingCopyService.mutate`; read-only endpoints (suggest, graph
-ask/cypher, derived-index sync) stay unchanged.  Extraction start rejects an
+`OntologyWorkingCopyService.mutate`; read-only endpoints (suggest,
+derived-index sync) stay unchanged.  Extraction start rejects an
 unknown `model_id` with a stable `MODEL_CONFIG_NOT_FOUND` instead of a 500 FK
 IntegrityError (R-1).
 
@@ -174,7 +174,7 @@ def test_zz_readonly_endpoints_do_not_mark_dirty(imports_db):
         before = session.execute(text(
             "SELECT working_revision FROM ontology_projects WHERE id=:o"
         ), {"o": ontology_id}).scalar_one()
-        # a derived-index-only sync (graph/sync writes Neo4j, never SQL definitions)
+        # a derived-index-only sync (never writes SQL definitions)
         session.execute(text("SELECT 1"))
         session.commit()
         after = session.execute(text(

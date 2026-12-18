@@ -4,7 +4,7 @@ Consumes the 0006 derived-index outbox (trigger-emitted upsert/delete events
 from authoritative instance/relation rows), SQL backfill of candidates per
 release, candidate/hash reconciliation against the applied outbox ledger,
 legacy-only dual-read with per-ontology cutover, and SQL-refetched/authorized
-hits.  No authoritative Neo4j/Chroma result or per-release collection exists.
+hits.  No authoritative Chroma result or per-release collection exists.
 """
 import os
 import subprocess

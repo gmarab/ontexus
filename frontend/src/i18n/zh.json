@@ -1102,11 +1102,7 @@
     "empty": "暂无图谱数据 — 请先上传文件并执行 LLM 提取"
   },
   "graphV2": {
-    "query_failed": "查询失败",
     "loading": "加载中...",
-    "neo4j_connected": "Neo4j 已连接",
-    "sqlite_graph": "SQLite 图谱",
-    "neo4j_disconnected": "Neo4j 未连接",
     "nodes_count": "节点 {{count}}",
     "edges_count": "边 {{count}}",
     "quality_score": "图质量 {{pct}}%",
@@ -1118,13 +1114,6 @@
     "show_isolated": "显示 {{count}} 个孤立节点",
     "hide_isolated": "隐藏 {{count}} 个孤立节点",
     "no_graph_data": "该本体暂无图谱数据",
-    "start_neo4j_hint": "启动 Neo4j 服务后图谱将在此显示",
-    "mode_natural": "自然语言",
-    "mode_natural_hint": "用中文提问，自动转为图查询",
-    "mode_cypher_hint": "直接输入 Cypher 语句",
-    "ph_natural_example": "例: 华为的供应链上下游有哪些？",
-    "ph_cypher_example": "MATCH (n) WHERE n.ontology_id = $ontology_id RETURN n LIMIT 10",
-    "query": "查询",
     "semantic_search": "语义搜索"
   },
   "detailPage": {
@@ -1277,7 +1266,6 @@
     "phase_relation": "③ Relation 推断",
     "phase_logic": "④ Logic Discovery",
     "phase_action": "⑤ Action Discovery",
-    "phase_neo4j": "⑥ 写入 Neo4j",
     "phase_chroma": "⑦ 写入 ChromaDB",
     "phase_publish": "⑧ 完成"
   },

@@ -60,7 +60,7 @@ Ontexus 并不只是一个知识图谱工具。Ontology 是 Agent 与企业真�
 - **自动映射引擎** — 数据集→实体类型、列→属性、外键→关系类型,自动推断基数
 - **跨数据集关系推断** — 精确外键匹配、值格式容错(`SUP-001` ↔ `SUP001`)、备用键匹配(如文档中提到的公司名直接连到 Supplier 实体)、可选 LLM 辅助语义链接(`ENABLE_LLM_FK_DETECTION=1`)
 - **Logic & Actions 发现机制** — 规则与动作从映射、schema 约束、状态字段和关系中自动发现,经 草稿 → 审核 → 发布 流程上线
-- **知识图谱** — Cytoscape.js 交互式网状视图,可一键隐藏孤立节点;Neo4j 可用时由其驱动,否则回退 SQLite
+- **知识图谱** — Cytoscape.js 交互式网状视图,展示本体的概念与关系,可一键隐藏孤立节点
 - **搜索** — 关键词搜索(ChromaDB 不可用时回退 SQL)与语义搜索(ChromaDB)
 
 ### 质量审查(ReAct Agent)
@@ -74,7 +74,7 @@ Ontexus 并不只是一个知识图谱工具。Ontology 是 Agent 与企业真�
 - **提示词管理** — 领域提示词版本化管理,一键生成模板
 - **数据管理** — 结构化数据浏览器,含 Curated 数据集详情面板、行级编辑与审核流程
 - **导出** — JSON、YAML、CSV、Turtle (RDF)、HTML
-- **优雅降级** — Neo4j / MinIO / ChromaDB / Redis 全部可选;缺失时自动回退 SQLite + 本地文件存储 + 同步执行
+- **优雅降级** — MinIO / ChromaDB / Redis 全部可选;缺失时自动回退本地文件存储 + 同步执行
 - **多语言界面** — 中英文切换
 - **用户管理** — JWT 认证,admin/editor 角色;Curated 审批仅限管理员
 
@@ -88,7 +88,6 @@ Ontexus 并不只是一个知识图谱工具。Ontology 是 Agent 与企业真�
 | 后端 | FastAPI、SQLAlchemy、Alembic |
 | 元数据库 | SQLite(开发)/ PostgreSQL(生产) |
 | 对象存储 | MinIO(可选,本地文件回退) |
-| 图数据库 | Neo4j(可选,SQLite 回退) |
 | 向量库 | ChromaDB(可选) |
 | 任务队列 | Celery + Redis(可选,同步执行回退) |
 | LLM 客户端 | OpenAI SDK、Anthropic SDK |
@@ -113,7 +112,7 @@ cp .env.example .env          # 生产环境务必修改密钥
 docker compose -f docker-compose.v2.yml up --build
 ```
 
-将启动 PostgreSQL、Redis、Neo4j、MinIO、ChromaDB、后端与前端。
+将启动 PostgreSQL、Redis、MinIO、ChromaDB、后端与前端。
 专门的 `migration` 服务会先对空数据库运行 `run_migrations.py upgrade head`;
 后端与 worker 服务会等待该服务成功完成(Compose 的
 `service_completed_successfully`)后才会启动。
@@ -138,7 +137,7 @@ npm install
 npm run dev
 ```
 
-Neo4j / MinIO / ChromaDB / Redis 均为可选——缺失时系统自动使用 SQLite 图谱回退、本地文件存储与同步管道执行。
+MinIO / ChromaDB / Redis 均为可选——缺失时系统自动使用本地文件存储与同步管道执行。
 
 ### 本地发布门禁
 
@@ -199,7 +198,6 @@ ontexus/
 │   │   │   └── v2/
 │   │   │       ├── pipeline/  # 转换引擎、A/B/C 三路径、处理步骤
 │   │   │       ├── mapping/   # 自动映射、外键与备用键关系推断
-│   │   │       ├── graph/     # Neo4j 服务、Cypher 校验、图分析
 │   │   │       ├── curated/   # 质量评分、审核流程
 │   │   │       └── vector/    # ChromaDB 服务
 │   │   └── tasks/             # Celery 任务 (管道运行、同步、提取)
@@ -214,7 +212,7 @@ ontexus/
 │       └── api/                # Axios 客户端 (v1 + v2)
 ├── scripts/
 │   └── data/                   # 数据导入与实体关联脚本 (SNOMED、供应链)
-├── docker-compose.v2.yml       # 完整栈: Postgres + Redis + Neo4j + MinIO + Chroma
+├── docker-compose.v2.yml       # 完整栈: Postgres + Redis + MinIO + Chroma
 ├── litellm_config.yaml         # LiteLLM 代理配置
 ├── ONTOLOGY.md                 # 架构设计指南
 └── test_data/                  # 示例数据集与 E2E 验收脚本
@@ -236,7 +234,6 @@ FIRST_ADMIN_PASSWORD=admin123
 
 # 可选服务 (缺失时优雅降级)
 REDIS_URL=redis://localhost:6379/0
-NEO4J_URI=bolt://localhost:7687
 MINIO_ENDPOINT=localhost:9000
 CHROMA_HOST=localhost
 

@@ -1,7 +1,7 @@
 """Release-aware Agent index Celery task (P4A-INDEX).
 
 Consumes the transactional 0006 derived-index outbox into the release-aware
-candidate collection.  Never writes authoritative Neo4j/Chroma results and
+candidate collection.  Never writes authoritative Chroma results and
 never reads a per-release collection.
 """
 from app.tasks.celery_app import celery_app

@@ -125,14 +125,8 @@ def delete_ontology(ontology_id: str, db: Session = Depends(get_db), current_use
         raise HTTPException(409, detail="ONTOLOGY_HAS_DEPENDENT_DATA")
 
     # Best-effort external-store cleanup — never fails an already-committed
-    # delete; Neo4j/Chroma hold per-ontology graph/vector data with no other
-    # owner once the Postgres row is gone (mirrors the try/except-and-log
-    # pattern in app/tasks/extraction.py's _sync_neo4j).
-    try:
-        from app.services.v2.graph.neo4j_service import Neo4jService
-        Neo4jService().delete_by_ontology(ontology_id)
-    except Exception:
-        logger.warning("Neo4j cleanup failed for deleted ontology %s", ontology_id, exc_info=True)
+    # delete; Chroma holds per-ontology vector data with no other owner once
+    # the Postgres row is gone.
     try:
         from app.services.v2.vector.chroma_service import ChromaService
         ChromaService().delete_collection(f"ontology_{ontology_id}")

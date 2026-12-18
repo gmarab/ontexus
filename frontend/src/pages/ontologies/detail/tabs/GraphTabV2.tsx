@@ -2,16 +2,12 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { apiClientV2 } from '@/api/client'
-import { Search, Loader2 } from 'lucide-react'
 import OntologySearchBox from '@/components/search/OntologySearchBox'
-import { useAuthStore } from '@/stores/authStore'
 import cytoscape from 'cytoscape'
 
 interface GraphData {
   nodes: Array<{ id: string; labels: string[]; properties: Record<string, unknown> }>
   edges: Array<{ id: string; source: string; target: string; type: string }>
-  neo4j_available: boolean
-  fallback?: string
 }
 
 interface GraphQuality {
@@ -22,11 +18,8 @@ interface GraphQuality {
 }
 
 interface IntegrationStatus {
-  neo4j: { available: boolean }
   chroma: { available: boolean; entity_count: number }
 }
-
-type QueryMode = 'natural' | 'cypher'
 
 const TYPE_COLORS: Record<string, string> = {
   Supplier: '#2563eb', supplier: '#2563eb', SupplierDatabase: '#2563eb', 供应商: '#2563eb',
@@ -62,27 +55,20 @@ function nodeColor(labels: string[]): string {
 export default function GraphTabV2({ ontologyId }: { ontologyId: string }) {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation()
-  const role = useAuthStore(s => s.user?.role)
-  // Cypher / NL queries are editor-only until graph query isolation lands
-  const canQuery = role === 'editor' || role === 'admin'
   const containerRef = useRef<HTMLDivElement>(null)
   const cyRef = useRef<cytoscape.Core | null>(null)
 
   const [graphData, setGraphData] = useState<GraphData | null>(null)
   const [loading, setLoading] = useState(true)
   const [hideIsolated, setHideIsolated] = useState(false)
-  const [queryMode, setQueryMode] = useState<QueryMode>('natural')
-  const [query, setQuery] = useState('')
-  const [queryLoading, setQueryLoading] = useState(false)
-  const [queryResult, setQueryResult] = useState<unknown[]>([])
   const [quality, setQuality] = useState<GraphQuality | null>(null)
   const [integrations, setIntegrations] = useState<IntegrationStatus | null>(null)
 
   useEffect(() => {
-    // 图谱与质量报告决定首屏, 优先加载; 集成状态徽章 (Neo4j/Chroma 探测)
+    // 图谱与质量报告决定首屏, 优先加载; 集成状态徽章 (Chroma 探测)
     // 单独异步, 不阻塞图谱渲染 — 否则服务不可用时 heartbeat 超时会拖慢整页数秒。
     Promise.all([
-      apiClientV2.get<GraphData>(`/ontologies/${ontologyId}/graph?limit=300`).catch(() => ({ nodes: [], edges: [], neo4j_available: false })),
+      apiClientV2.get<GraphData>(`/ontologies/${ontologyId}/graph?limit=300`).catch(() => ({ nodes: [], edges: [] })),
       apiClientV2.get<GraphQuality | null>(`/ontologies/${ontologyId}/graph/quality`).catch(() => null),
     ])
       .then(([graph, q]) => {
@@ -314,31 +300,8 @@ export default function GraphTabV2({ ontologyId }: { ontologyId: string }) {
     }
   }, [graphData, hideIsolated, ontologyId, navigate, i18n.language])
 
-  const handleQuery = async () => {
-    if (!query.trim()) return
-    setQueryLoading(true)
-    setQueryResult([])
-    try {
-      if (queryMode === 'natural') {
-        const res = await apiClientV2.post<{ results: unknown[] }>(`/ontologies/${ontologyId}/graph/ask`, { question: query })
-        setQueryResult(res.results || [])
-      } else {
-        const res = await apiClientV2.post<{ results: unknown[] }>(`/ontologies/${ontologyId}/graph/cypher`, { query })
-        setQueryResult(res.results || [])
-      }
-    } catch (err: unknown) {
-      const e = err as { detail?: unknown; message?: unknown }
-      setQueryResult([{ error: e?.detail || e?.message || t('graphV2.query_failed') }])
-    } finally {
-      setQueryLoading(false)
-    }
-  }
-
   if (loading) return <div className="text-gray-400 text-sm py-8 text-center">{t('graphV2.loading')}</div>
 
-  const neo4jOk = graphData?.neo4j_available
-  const graphSource = neo4jOk ? t('graphV2.neo4j_connected') : graphData?.fallback === 'sqlite' ? t('graphV2.sqlite_graph') : t('graphV2.neo4j_disconnected')
-  const graphSourceOk = Boolean(neo4jOk || graphData?.fallback === 'sqlite')
   const nodes = graphData?.nodes ?? []
   const edges = graphData?.edges ?? []
 
@@ -365,10 +328,6 @@ export default function GraphTabV2({ ontologyId }: { ontologyId: string }) {
     <div className="space-y-4">
       {/* 状态栏 */}
       <div className="flex items-center gap-3 text-xs text-gray-500 flex-wrap">
-        <span className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border ${graphSourceOk ? 'border-green-200 bg-green-50 text-green-700' : 'border-gray-200 bg-gray-50'}`}>
-          <span className={`w-1.5 h-1.5 rounded-full ${graphSourceOk ? 'bg-green-500' : 'bg-gray-300'}`} />
-          {graphSource}
-        </span>
         <span>{t('graphV2.nodes_count', { count: nodes.length })}</span>
         <span>{t('graphV2.edges_count', { count: edges.length })}</span>
         {quality && (
@@ -415,68 +374,16 @@ export default function GraphTabV2({ ontologyId }: { ontologyId: string }) {
       ) : (
         <div className="border rounded-xl bg-gray-50 h-64 flex items-center justify-center">
           <p className="text-sm text-gray-400">
-            {graphSourceOk ? t('graphV2.no_graph_data') : t('graphV2.start_neo4j_hint')}
+            {t('graphV2.no_graph_data')}
           </p>
         </div>
       )}
 
-      {/* 查询区域 */}
-      {neo4jOk && canQuery && (
-        <div className="bg-white border rounded-xl p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <div className="flex border rounded overflow-hidden text-xs">
-              {(['natural', 'cypher'] as const).map(m => (
-                <button
-                  key={m}
-                  onClick={() => { setQueryMode(m); setQueryResult([]) }}
-                  className={`px-3 py-1.5 font-medium transition-colors ${
-                    queryMode === m ? 'bg-black text-white' : 'bg-white text-gray-500 hover:bg-gray-50'
-                  }`}
-                >
-                  {m === 'natural' ? t('graphV2.mode_natural') : 'Cypher'}
-                </button>
-              ))}
-            </div>
-            <span className="text-xs text-gray-400">
-              {queryMode === 'natural' ? t('graphV2.mode_natural_hint') : t('graphV2.mode_cypher_hint')}
-            </span>
-          </div>
-
-          <div className="flex gap-2">
-            <input
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleQuery()}
-              placeholder={queryMode === 'natural'
-                ? t('graphV2.ph_natural_example')
-                : t('graphV2.ph_cypher_example')}
-              className={`flex-1 border rounded-lg px-3 py-2 text-sm ${queryMode === 'cypher' ? 'font-mono' : ''}`}
-            />
-            <button
-              onClick={handleQuery}
-              disabled={queryLoading}
-              className="px-3 py-2 bg-black text-white rounded-lg hover:bg-gray-800 disabled:opacity-50 flex items-center gap-1.5"
-            >
-              {queryLoading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
-              <span className="text-sm">{t('graphV2.query')}</span>
-            </button>
-          </div>
-
-          {queryResult.length > 0 && (
-            <pre className="text-xs bg-gray-50 border rounded-lg p-3 overflow-auto max-h-40">
-              {JSON.stringify(queryResult, null, 2)}
-            </pre>
-          )}
-        </div>
-      )}
-
       {/* 语义搜索 */}
-      {neo4jOk && (
-        <div className="bg-white border rounded-xl p-4">
-          <p className="text-xs font-medium text-gray-600 mb-3">{t('graphV2.semantic_search')}</p>
-          <OntologySearchBox ontologyId={ontologyId} />
-        </div>
-      )}
+      <div className="bg-white border rounded-xl p-4">
+        <p className="text-xs font-medium text-gray-600 mb-3">{t('graphV2.semantic_search')}</p>
+        <OntologySearchBox ontologyId={ontologyId} />
+      </div>
     </div>
   )
 }
