@@ -59,7 +59,11 @@ def test_m1_gate_script_exists_is_executable_and_env_safe():
         "backend and frontend health checks must both poll, not curl once"
     )
     assert "docker compose" in source and "up --build -d --wait" in source
-    assert "curl -fsS http://127.0.0.1:8000/health" in source
+    # regression: the backend's host port is whatever docker-compose.v2.yml
+    # publishes (8010:8000), so the gate must read it, not assume 8000.
+    assert "port backend 8000" in source
+    assert 'curl -fsS "${API_BASE}/health"' in source
+    assert "127.0.0.1:8000" not in source
     assert "curl -fsS -o /dev/null http://127.0.0.1:5173/" in source
 
 

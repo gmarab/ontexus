@@ -29,6 +29,7 @@ from app.models.user import User
 from app.models.v2.connection import Connection
 from app.models.v2.refresh import RefreshSourceState
 from app.services.auth_service import create_access_token, hash_password
+from app.services.source_access import _slot_key, grant_creator
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -61,7 +62,22 @@ def _ensure_operator(db) -> User:
     return operator
 
 
-def _ensure_sources(db) -> str:
+def _ensure_operator_grants(db, operator: User, *connections: Connection) -> None:
+    """Source access needs an explicit grant (`app.services.source_access`):
+    give the operator the same creator grant `POST /api/v2/connections` gives,
+    in the operator's security domain, so the refresh API can see the sources."""
+    from app.models.v2.source_access import SourceAccessGrant
+
+    for connection in connections:
+        connection.security_domain_id = operator.security_domain_id
+        connection.lifecycle_state = "active"
+        db.flush()
+        slot = _slot_key(connection.id, None, operator.id, None)
+        if db.query(SourceAccessGrant).filter(SourceAccessGrant.slot_key == slot).first() is None:
+            grant_creator(db, operator, connection_id=connection.id)
+
+
+def _ensure_sources(db, operator: User) -> str:
     now = datetime.now(timezone.utc)
     # The batch connector reads this single synthetic row through the same
     # PostgreSQL database used by the backend container.
@@ -124,6 +140,7 @@ def _ensure_sources(db) -> str:
         event.refresh_policy = "event_driven"
         event.cursor_contract = "opaque_source_cursor"
     db.flush()
+    _ensure_operator_grants(db, operator, batch, event)
 
     batch_state = db.query(RefreshSourceState).filter(
         RefreshSourceState.source_id == BATCH_SOURCE_ID,
@@ -179,7 +196,7 @@ def main() -> int:
     db = SessionLocal()
     try:
         operator = _ensure_operator(db)
-        webhook_secret = _ensure_sources(db)
+        webhook_secret = _ensure_sources(db, operator)
         token = create_access_token({"sub": operator.id, "role": operator.role})
     finally:
         db.close()
