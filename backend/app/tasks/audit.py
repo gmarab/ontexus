@@ -6,7 +6,8 @@ logger = logging.getLogger(__name__)
 
 
 @celery_app.task(bind=True)
-def run_audit(self, task_id: str):
+def run_audit(self, task_id: str, language: str | None = None):
+    """`language`: UI language (it/en/zh) of the user who started the audit."""
     import app.models  # noqa: F401 — register all tables
     from app.database import SessionLocal
     from app.models.audit_task import AuditTask
@@ -114,6 +115,7 @@ def run_audit(self, task_id: str):
             on_step=on_step,
             on_trace_step=on_trace_step,
             max_steps=max_steps,
+            language=language,
         )
 
         task.progress = {"stage": "saving findings", "pct": 90}

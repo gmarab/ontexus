@@ -7,14 +7,18 @@ or a fixed one when `LLM_OUTPUT_LANGUAGE` is set (e.g. `Italian`).
 from app.config import settings
 
 
-def output_language_rule(source: str = "document", *, ontology_fields: bool = False) -> str:
+def output_language_rule(
+    source: str = "document", *, ontology_fields: bool = False, language: str | None = None,
+) -> str:
     """Prompt block stating which language to write in.
 
     `source` names the content whose language is followed in automatic mode.
     `ontology_fields` adds the rules for the extraction JSON, where `name_cn`
     is a legacy key holding the primary name in any language.
+    `language` (e.g. `Italian`) fixes the language for text written for one user,
+    such as a report shown in their UI; it wins over `LLM_OUTPUT_LANGUAGE`.
     """
-    language = settings.llm_output_language.strip()
+    language = (language or settings.llm_output_language).strip()
     if language and language.lower() != "auto":
         target = (
             f"Write all generated text in {language}, whatever the language of the {source}. "

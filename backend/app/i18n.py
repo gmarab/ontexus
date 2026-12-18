@@ -19,11 +19,18 @@ _OUTPUT_LANGUAGES = {
     "chinese": "zh", "cinese": "zh", "zh": "zh", "中文": "zh",
 }
 
+LANGUAGE_NAMES = {"it": "Italian", "en": "English", "zh": "Chinese"}
+
 _request_language: ContextVar[str | None] = ContextVar("request_language", default=None)
 
 
 def _default_language() -> str:
     return settings.default_language if settings.default_language in LANGUAGES else "en"
+
+
+def request_language() -> str:
+    """Language of the current request's UI, or the default one outside a request."""
+    return _request_language.get() or _default_language()
 
 
 def content_language() -> str:

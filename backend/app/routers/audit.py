@@ -6,6 +6,7 @@ from app.models.ontology import OntologyProject
 from app.schemas.audit import AuditRequest, AuditTaskOut
 from app.services.publication.extraction_model_port import default_extraction_model_port
 from app.models.user import User
+from app.i18n import request_language
 from app.services.ontology_access import GrantDenied, require_project_grant
 import uuid
 
@@ -36,17 +37,19 @@ def start_audit(ontology_id: str, body: AuditRequest, db: Session = Depends(get_
     db.add(task)
     db.commit()
     db.refresh(task)
+    # the findings are a report for this user: write them in their UI language
+    language = request_language()
 
     try:
         from app.tasks.audit import run_audit
-        run_audit.delay(task.id)
+        run_audit.delay(task.id, language)
     except Exception:
         import threading
 
         def run_sync():
             from app.tasks.audit import run_audit
             try:
-                run_audit(task.id)
+                run_audit(task.id, language)
             except Exception:
                 pass
 

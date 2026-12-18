@@ -116,6 +116,49 @@ def test_audit_prompt_is_english_and_carries_the_rule(monkeypatch):
     assert "[OUTPUT LANGUAGE]" in seen[0] and not _unexpected_cjk(seen[0])
 
 
+def test_explicit_language_wins_over_the_configured_one(monkeypatch):
+    monkeypatch.setattr(settings, "llm_output_language", "Italian")
+    assert "Write all generated text in Chinese" in output_language_rule(language="Chinese")
+
+
+@pytest.mark.parametrize("code,name", [("it", "Italian"), ("en", "English"), ("zh", "Chinese")])
+def test_audit_findings_follow_the_ui_language(monkeypatch, code, name):
+    from app.services import audit_service
+
+    monkeypatch.setattr(settings, "llm_output_language", "auto")
+    seen = []
+
+    def fake(api_key, api_base, model_name, system, turns):
+        seen.append(system)
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(audit_service, "_call_openai_with_tools", fake)
+    audit_service.run_react_audit(
+        {"entities": [], "relations": [], "logic_rules": [], "actions": []}, MODEL, "m", language=code)
+    assert f"Write all generated text in {name}" in seen[0]
+    assert "without translating them" in seen[0]
+
+
+def test_audit_request_passes_the_ui_language_to_the_task(client, db, auth_headers, ontology, monkeypatch):
+    from app.models.model_config import ModelConfig
+    from app.services.publication.extraction_model_port import default_extraction_model_port
+    from app.tasks import audit as audit_task
+
+    model = ModelConfig(id=str(uuid.uuid4()), name="m", provider="openai", api_base="http://x/v1",
+                        created_by=ontology["created_by"])
+    db.add(model)
+    db.commit()
+    monkeypatch.setattr(default_extraction_model_port, "resolve_model", lambda db, model_id: model)
+    queued = []
+    monkeypatch.setattr(audit_task.run_audit, "delay", lambda *args: queued.append(args))
+
+    r = client.post(f"/api/v1/ontologies/{ontology['id']}/audit",
+                    json={"model_id": model.id, "model_name": "m"},
+                    headers={**auth_headers, "Accept-Language": "it,en;q=0.8"})
+    assert r.status_code == 200, r.text
+    assert queued == [(r.json()["data"]["task_id"], "it")]
+
+
 def test_builtin_templates_are_english_and_structurally_valid():
     from app.tasks.extraction import CONCEPT_INSTANCE_DIRECTIVE
 

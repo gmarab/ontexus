@@ -9,6 +9,7 @@ import json
 import uuid
 from typing import Callable
 
+from app.i18n import LANGUAGE_NAMES
 from app.services.output_language import output_language_rule
 
 # ── 预置领域关系模式（用于 find_missing_relations 工具的规则推断）──────────
@@ -448,9 +449,12 @@ def run_react_audit(
     on_step: Callable[[int, int], None] | None = None,
     on_trace_step: Callable[[list], None] | None = None,
     max_steps: int = 12,
+    language: str | None = None,
 ) -> tuple[list, list]:
     """
     Run the ReAct audit loop.
+    `language` is the UI language code (it/en/zh) of the user who asked for the
+    audit: the findings are a report for them, so they are written in it.
     Returns (findings, trace).
     """
     provider = model_config.get("provider", "openai")
@@ -466,7 +470,14 @@ def run_react_audit(
         }
     ]
 
-    system_prompt = f"{SYSTEM_PROMPT}\n\n{output_language_rule('entity, rule and action names of the ontology')}"
+    language_rule = output_language_rule(
+        'entity, rule and action names of the ontology', language=LANGUAGE_NAMES.get(language or ""),
+    )
+    system_prompt = (
+        f"{SYSTEM_PROMPT}\n\n{language_rule}\n"
+        "This applies to the title and description of every finding. Quote the names of "
+        "entities, rules and actions exactly as they appear in the ontology, without translating them."
+    )
 
     trace: list = []
     findings: list = []
