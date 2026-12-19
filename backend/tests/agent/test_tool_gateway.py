@@ -152,7 +152,10 @@ def test_gateway_empty_read_returns_release_visible_instances(schema):
         ontology_id="o-1",
     )
     assert {item["instance_id"] for item in result.payload["items"]} == {"i-1", "i-2"}
-    assert "note" in result.payload
+    # Both instances fit in the page, so the result is complete: no
+    # "not the whole dataset" note (it only appears when has_more is true).
+    assert result.payload["has_more"] is False
+    assert "note" not in result.payload
     s.close()
 
 

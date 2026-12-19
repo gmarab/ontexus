@@ -26,6 +26,22 @@ import uuid  # noqa: E402
 # 测试环境关闭限流，避免连续登录/注册被 429
 limiter.enabled = False
 
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_teardown(item, nextitem):
+    """Close every SQLAlchemy session the test left open before its fixtures
+    are torn down.
+
+    Many tests close their session as their last statement, so a failing
+    assertion skips it and the session stays "idle in transaction", holding
+    locks on the tables it read. The schema fixture's `DROP SCHEMA ... CASCADE`
+    then waits on those locks forever, and the whole run hangs instead of
+    reporting one failure. Runs before pytest's own teardown (tryfirst).
+    """
+    from sqlalchemy.orm import close_all_sessions
+
+    close_all_sessions()
+
 # 每次 pytest 运行使用独立的临时 SQLite, 避免并发运行互相锁库
 _db_fd, _db_path = tempfile.mkstemp(prefix="ontexus_test_", suffix=".db")
 os.close(_db_fd)
