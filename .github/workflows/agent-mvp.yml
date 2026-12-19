@@ -171,6 +171,8 @@ jobs:
           path: artifacts/business_journeys/scanner-failure-summary.json
 
   backend-matrix:
+    # A hung test otherwise holds the job until GitHub's 6-hour default.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
