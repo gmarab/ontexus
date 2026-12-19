@@ -4,7 +4,7 @@
 # salvo --volumes.
 #
 # Uso: scripts/remove_v2_containers.sh [--volumes] [--yes] [--dry-run]
-#   -v, --volumes   elimina anche i volumi (DATI PERSI: Postgres, Neo4j, MinIO, Chroma)
+#   -v, --volumes   elimina anche i volumi (DATI PERSI: Postgres, MinIO, Chroma)
 #   -y, --yes       non chiedere conferma
 #   -n, --dry-run   mostra cosa verrebbe rimosso, senza farlo
 #   -h, --help      mostra questo aiuto

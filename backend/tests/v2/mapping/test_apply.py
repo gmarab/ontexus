@@ -38,9 +38,7 @@ DATA = [
 def test_apply_mapping_returns_summary():
     db = make_db(make_mapping_obj())
     svc = MappingService(db)
-    with patch("app.services.v2.graph.neo4j_service.GraphDatabase") as mock_neo4j:
-        mock_neo4j.driver.side_effect = Exception("offline")
-        result = svc.apply_mapping("map-1", DATA)
+    result = svc.apply_mapping("map-1", DATA)
     assert result["total_rows"] == 2
     assert result["entity_class"] == "Order"
     assert result["mapping_id"] == "map-1"
@@ -50,9 +48,7 @@ def test_apply_mapping_updates_status():
     m = make_mapping_obj()
     db = make_db(m)
     svc = MappingService(db)
-    with patch("app.services.v2.graph.neo4j_service.GraphDatabase") as mock_neo4j:
-        mock_neo4j.driver.side_effect = Exception("offline")
-        svc.apply_mapping("map-1", DATA)
+    svc.apply_mapping("map-1", DATA)
     assert m.status == "applied"
     db.commit.assert_called()
 
@@ -68,9 +64,7 @@ def test_apply_mapping_not_found_raises():
 def test_apply_mapping_empty_data():
     db = make_db(make_mapping_obj())
     svc = MappingService(db)
-    with patch("app.services.v2.graph.neo4j_service.GraphDatabase") as mock_neo4j:
-        mock_neo4j.driver.side_effect = Exception("offline")
-        result = svc.apply_mapping("map-1", [])
+    result = svc.apply_mapping("map-1", [])
     assert result["total_rows"] == 0
 
 
@@ -115,9 +109,7 @@ def test_apply_mapping_uses_stored_entity_class_cn_over_template():
     db = make_db(m)
     db.get = MagicMock(return_value=None)
     svc = MappingService(db)
-    with patch("app.services.v2.graph.neo4j_service.GraphDatabase") as mock_neo4j:
-        mock_neo4j.driver.side_effect = Exception("offline")
-        svc.apply_mapping("map-1", DATA)
+    svc.apply_mapping("map-1", DATA)
 
     added_entity = next(
         call.args[0] for call in db.add.call_args_list
@@ -132,9 +124,7 @@ def test_apply_mapping_falls_back_to_template_when_entity_class_cn_absent():
     db = make_db(m)
     db.get = MagicMock(return_value=None)
     svc = MappingService(db)
-    with patch("app.services.v2.graph.neo4j_service.GraphDatabase") as mock_neo4j:
-        mock_neo4j.driver.side_effect = Exception("offline")
-        svc.apply_mapping("map-1", DATA)
+    svc.apply_mapping("map-1", DATA)
 
     added_entity = next(
         call.args[0] for call in db.add.call_args_list

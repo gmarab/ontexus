@@ -72,12 +72,6 @@ class MappingService:
             self._db.flush()
         # 写入实例数据（EntityInstance 表）
         instances = self._rows_to_instances(mapping, concept_id, data)
-        # 写入 Neo4j（概念节点）
-        concept_dict = {"id": concept_id, "type": mapping.entity_class,
-                        "name_cn": existing.name_cn if existing else name_cn,
-                        "confidence": mapping.confidence or 0.85, "version": "v0.1",
-                        "ontology_id": mapping.ontology_id}
-        self._write_neo4j(mapping.entity_class, [concept_dict])
         mapping.status = "applied"
         self._db.commit()
         return {"mapping_id": mapping_id, "entity_class": mapping.entity_class,
@@ -173,27 +167,6 @@ class MappingService:
             })
 
         self._db.commit()
-
-        # Phase 1.5: 将概念实体写入 Neo4j（每类只写一个节点）
-        neo4j_nodes = 0
-        for m in mappings:
-            if m.id not in concept_by_mapping:
-                continue
-            cid = concept_by_mapping[m.id]
-            entity_obj = self._db.query(Entity).filter(Entity.id == cid).first()
-            if entity_obj:
-                concept_dict = {
-                    "id": entity_obj.id,
-                    "name_cn": entity_obj.name_cn,
-                    "type": entity_obj.type,
-                    "description": entity_obj.description,
-                    "confidence": entity_obj.confidence,
-                    "version": entity_obj.version,
-                    "ontology_id": ontology_id,
-                    "properties": entity_obj.properties or {},
-                }
-                self._write_neo4j(m.entity_class, [concept_dict])
-                neo4j_nodes += 1
 
         # ── Phase 2: Relation 推断（概念级别）───────────────────────────
         relation_results = self._infer_and_write_relations(ontology_id, mappings, mapping_meta)
@@ -369,7 +342,6 @@ class MappingService:
                                 props["cardinality"] = cardinality
                                 rel.properties = props
                         self._db.commit()
-                        self._write_neo4j_relations(ontology_id, src_meta["entity_class"], tgt_class, rel_type)
                         results.append({"src": src_meta["entity_class"], "tgt": tgt_class,
                                         "rel_type": rel_type, "fk_col": fk_col, "count": written,
                                         "cardinality": cardinality,
@@ -473,7 +445,6 @@ class MappingService:
                             fk_cols_linked.add(col)
                             cardinality = self._infer_cardinality(src_values, tgt_values)
                             self._db.commit()
-                            self._write_neo4j_relations(ontology_id, src_meta["entity_class"], tgt_class, rel_type)
                             results.append({"src": src_meta["entity_class"], "tgt": tgt_class,
                                             "rel_type": rel_type, "fk_col": col,
                                             "via": "same_name_fk", "count": written,
@@ -561,7 +532,6 @@ class MappingService:
                 )
                 self._db.merge(rel)
                 self._db.commit()
-                self._write_neo4j_relations(ontology_id, src_m.entity_class, tgt_class, rel_type)
                 results.append({"src": src_m.entity_class, "tgt": tgt_class, "rel_type": rel_type,
                                 "via": "llm_semantic", "count": 1, "cardinality": "unknown"})
         return results
@@ -729,7 +699,6 @@ Return JSON: {{"relations":[{{"entity_class":"...","relation_type":"...","reason
                     model=link_model,
                 )
                 self._db.commit()
-                self._write_neo4j_relations(ontology_id, src_meta["entity_class"], tgt_class, rel_type)
                 results.append({"src": src_meta["entity_class"], "tgt": tgt_class,
                                 "rel_type": rel_type, "fk_col": col, "alt_col": alt_col,
                                 "via": "alternate_key", "count": written,
@@ -1697,37 +1666,6 @@ Return JSON: {{"rules":[{{"name":"...","condition":"...","condition_desc":"...",
         rules = data.get("rules", []) if isinstance(data, dict) else []
         return [r for r in rules if isinstance(r, dict) and r.get("name") and r.get("action_name")]
 
-    def _write_neo4j(self, entity_class: str, entities: list[dict]) -> int:
-        try:
-            from app.services.v2.graph.neo4j_service import Neo4jService
-            neo = Neo4jService()
-            if neo.available:
-                count = neo.batch_upsert_entities(entity_class, entities)
-                neo.close()
-                return count
-        except Exception as e:
-            logger.error(f"Neo4j 写入失败: {e}")
-        return 0
-
-    def _write_neo4j_relations(self, ontology_id: str, src_class: str, tgt_class: str, rel_type: str) -> None:
-        from app.models.relation import Relation
-        from app.models.entity import Entity
-        try:
-            from app.services.v2.graph.neo4j_service import Neo4jService
-            neo = Neo4jService()
-            if not neo.available:
-                return
-            rels = self._db.query(Relation).filter(
-                Relation.ontology_id == ontology_id, Relation.type == rel_type,
-            ).all()
-            for r in rels:
-                neo.upsert_relation(src_class, r.source_entity,
-                                    tgt_class, r.target_entity, rel_type,
-                                    props={"ontology_id": ontology_id, "confidence": r.confidence})
-            neo.close()
-        except Exception as e:
-            logger.warning(f"Neo4j relation 写入失败（非致命）: {e}")
-
     # ── FK 检测（4 级策略）─────────────────────────────────────────
 
     def _detect_fk_columns(
@@ -1892,7 +1830,6 @@ Return a JSON object {{"links":[{{"column":"column name, copied exactly","relati
                         props["cardinality"] = cardinality
                         rel.properties = props
                 self._db.commit()
-                self._write_neo4j_relations(ontology_id, src_meta["entity_class"], tgt_meta["entity_class"], link.relation_type)
                 logger.info("Link: " + src_meta["entity_class"] + "-[" + str(link.relation_type) + "]->" + tgt_meta["entity_class"] + " " + str(written) + "条")
             results.append({"src": src_meta["entity_class"], "tgt": tgt_meta["entity_class"],
                             "rel_type": link.relation_type, "src_key": link.src_key, "tgt_key": link.tgt_key,

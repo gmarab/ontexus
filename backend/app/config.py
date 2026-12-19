@@ -33,11 +33,6 @@ class Settings(BaseSettings):
     # saved in an ontology unless `llm_output_language` sets one of these.
     default_language: str = "it"
 
-    # v2 — Neo4j
-    neo4j_uri: str = "bolt://localhost:7687"
-    neo4j_user: str = "neo4j"
-    neo4j_password: str = "ontexus123"
-
     # v2 — MinIO
     minio_endpoint: str = "localhost:9000"
     minio_access_key: str = "minioadmin"

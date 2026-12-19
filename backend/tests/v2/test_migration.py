@@ -6,7 +6,7 @@
   - 实体/关系数量统计正确
   - v1 数据库不存在时抛出 FileNotFoundError
   - PostgreSQL 不可用时记录 error 而非崩溃
-  - to_dict 包含 neo4j_nodes 和 chroma_docs 字段
+  - to_dict 包含 chroma_docs 字段
 """
 import json
 import sqlite3
@@ -244,13 +244,12 @@ def test_migration_reports_errors_on_bad_pg(v1_db):
 
 
 def test_migration_stats_to_dict_complete():
-    """to_dict 的 migrated 子字典包含 neo4j_nodes 和 chroma_docs 字段"""
+    """to_dict 的 migrated 子字典包含 chroma_docs 字段"""
     from scripts.migrate_v1_to_v2 import MigrationStats
 
-    stats = MigrationStats(neo4j_nodes=10, chroma_docs=10)
+    stats = MigrationStats(chroma_docs=10)
     d = stats.to_dict()
 
-    assert "neo4j_nodes" in d["migrated"]
+    assert "neo4j_nodes" not in d["migrated"]
     assert "chroma_docs" in d["migrated"]
-    assert d["migrated"]["neo4j_nodes"] == 10
     assert d["migrated"]["chroma_docs"] == 10

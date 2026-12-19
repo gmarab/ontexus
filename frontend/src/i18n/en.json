@@ -1102,11 +1102,7 @@
     "empty": "No graph data yet — upload a file and run LLM extraction first"
   },
   "graphV2": {
-    "query_failed": "Query failed",
     "loading": "Loading...",
-    "neo4j_connected": "Neo4j Connected",
-    "sqlite_graph": "SQLite Graph",
-    "neo4j_disconnected": "Neo4j Disconnected",
     "nodes_count": "Nodes {{count}}",
     "edges_count": "Edges {{count}}",
     "quality_score": "Graph quality {{pct}}%",
@@ -1118,13 +1114,6 @@
     "show_isolated": "Show {{count}} isolated nodes",
     "hide_isolated": "Hide {{count}} isolated nodes",
     "no_graph_data": "No graph data for this ontology yet",
-    "start_neo4j_hint": "Start the Neo4j service to see the graph here",
-    "mode_natural": "Natural Language",
-    "mode_natural_hint": "Ask in natural language — automatically converted to a graph query",
-    "mode_cypher_hint": "Enter a Cypher statement directly",
-    "ph_natural_example": "e.g. Who are the upstream/downstream suppliers of Acme Corp?",
-    "ph_cypher_example": "MATCH (n) WHERE n.ontology_id =  RETURN n LIMIT 10",
-    "query": "Query",
     "semantic_search": "Semantic Search"
   },
   "detailPage": {
@@ -1277,7 +1266,6 @@
     "phase_relation": "③ Relation Inference",
     "phase_logic": "④ Logic Discovery",
     "phase_action": "⑤ Action Discovery",
-    "phase_neo4j": "⑥ Writing to Neo4j",
     "phase_chroma": "⑦ Writing to ChromaDB",
     "phase_publish": "⑧ Done"
   },

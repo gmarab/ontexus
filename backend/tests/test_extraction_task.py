@@ -186,9 +186,7 @@ class TestExtractionUsesActiveCredential:
         monkeypatch.setattr(llm_service, "resolve_entities", lambda *a, **k: {})
         monkeypatch.setattr(llm_service, "infer_relations", lambda *a, **k: [])
 
-        # a successful run syncs to whatever Neo4j the environment points at
         from app.tasks import extraction
-        monkeypatch.setattr(extraction, "_sync_neo4j", lambda *a, **k: None)
         extraction.run_extraction(task_id)
         return task_id, seen
 

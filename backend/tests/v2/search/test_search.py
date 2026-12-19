@@ -162,13 +162,10 @@ def test_legacy_bridge_sync_to_chroma():
         mock_client.get_or_create_collection.return_value = coll
         mock_chroma.HttpClient.return_value = mock_client
 
-        with patch("app.services.v2.graph.neo4j_service.GraphDatabase") as mock_neo4j:
-            mock_neo4j.driver.side_effect = Exception("offline")
+        from app.services.v2.legacy_extraction_bridge import LegacyExtractionBridge
+        bridge = LegacyExtractionBridge()
+        bridge.sync_to_chroma("ont-1", [{"id": "e1", "name_cn": "华为", "type": "Organization"}])
 
-            from app.services.v2.legacy_extraction_bridge import LegacyExtractionBridge
-            bridge = LegacyExtractionBridge()
-            bridge.sync_to_chroma("ont-1", [{"id": "e1", "name_cn": "华为", "type": "Organization"}])
-
-            # ChromaDB upsert가 호출되었는지 확인
-            # (bridge가 ChromaService를 사용할 경우)
-            # bridge._chroma가 available한 경우에만 호출됨
+        # ChromaDB upsert가 호출되었는지 확인
+        # (bridge가 ChromaService를 사용할 경우)
+        # bridge._chroma가 available한 경우에만 호출됨

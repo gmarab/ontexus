@@ -63,7 +63,7 @@ test -n "$(docker volume ls -q --filter "$SMOKE_VOLUME_FILTER")"
 docker compose -p "$SMOKE_PROJECT" -f docker-compose.v2.yml ps --status running backend frontend
 
 echo "[m1-gate] checking backend health"
-# backend/frontend have no Compose healthcheck: (only db/redis/neo4j/minio/
+# backend/frontend have no Compose healthcheck: (only db/redis/minio/
 # chromadb do), so `--wait` only guarantees the container started, not that
 # uvicorn inside has finished booting — poll instead of a single shot.
 HEALTH=""

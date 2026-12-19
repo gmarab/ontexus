@@ -3,7 +3,7 @@
 供应链全流程脚本 v2
 - Pipeline: connector(8文件) → storage → transform(deepseek LLM + mimo-omni VLM) → output
 - Ontology: 由 pipeline mapping + LLM extraction 自动生成（不手动创建实体）
-- Neo4j: mapping apply 时自动写入图数据库
+- 图谱: 概念与关系存于 PostgreSQL，经 /api/v2/ontologies/{id}/graph 读取
 """
 import json, sys, os, time
 import httpx
@@ -370,9 +370,9 @@ def auto_map_and_create(c, token, ontology_id):
     return mappings_created
 
 
-# ─── Step 7: Apply Mappings → Neo4j ──────────────────────────
-def apply_mappings_to_neo4j(c, token, ontology_id, mappings):
-    """触发 apply-from-dataset，直接从 curated dataset 读取并写入 Neo4j"""
+# ─── Step 7: Apply Mappings ──────────────────────────────────
+def apply_mappings(c, token, ontology_id, mappings):
+    """触发 apply-from-dataset，直接从 curated dataset 读取并写入实例"""
     all_mappings = c.get(f"/api/v2/ontologies/{ontology_id}/mappings", headers=h(token)).json()
     applied = 0
     seen_curated = set()
@@ -392,9 +392,8 @@ def apply_mappings_to_neo4j(c, token, ontology_id, mappings):
         )
         if apply_r.status_code in (200, 201):
             res = apply_r.json()
-            neo4j = res.get("neo4j_count", 0)
-            v1 = res.get("v1_count", 0)
-            print(f"  [OK] {mapping.get('entity_class'):30s} neo4j={neo4j} v1={v1}")
+            written = res.get("instances_written", 0) if isinstance(res, dict) else 0
+            print(f"  [OK] {mapping.get('entity_class'):30s} instances={written}")
             applied += 1
         else:
             print(f"  [WARN] {mid[:8]}...: {apply_r.status_code} {apply_r.text[:80]}")
@@ -413,19 +412,16 @@ def verify(c, token, ontology_id):
     n_a = len(actions.get("data", []))
     n_m = len(mappings) if isinstance(mappings, list) else 0
 
-    # Neo4j 图验证
-    neo4j_ok = False
+    # 图谱验证
+    graph_ok = False
     try:
-        from neo4j import GraphDatabase
-        driver = GraphDatabase.driver("bolt://localhost:7687", auth=("neo4j", "ontexus123"))
-        with driver.session() as s:
-            node_count = s.run("MATCH (n) RETURN count(n) as c").single()["c"]
-            rel_count  = s.run("MATCH ()-[r]->() RETURN count(r) as c").single()["c"]
-        driver.close()
-        neo4j_ok = node_count > 0
-        neo4j_info = f"nodes={node_count} relations={rel_count}"
+        graph = c.get(f"/api/v2/ontologies/{ontology_id}/graph", headers=h(token)).json()
+        node_count = len(graph.get("nodes", []))
+        rel_count = len(graph.get("edges", []))
+        graph_ok = node_count > 0
+        graph_info = f"nodes={node_count} relations={rel_count}"
     except Exception as e:
-        neo4j_info = f"error: {e}"
+        graph_info = f"error: {e}"
 
     print("\n" + "=" * 60)
     print("验收结果")
@@ -434,13 +430,13 @@ def verify(c, token, ontology_id):
     print(f"  逻辑规则: {n_l} 条")
     print(f"  Action:   {n_a} 个")
     print(f"  映射:     {n_m} 条")
-    print(f"  Neo4j:    {neo4j_info}")
+    print(f"  图谱:     {graph_info}")
     print()
     checks = [
         ("知识图谱网络状结构(≥5实体)", n_e >= 5),
         ("实体/逻辑/Action均有数据", n_e > 0 and n_l > 0 and n_a > 0),
         ("映射关系建立(≥1条)", n_m >= 1),
-        ("Neo4j 图数据写入", neo4j_ok),
+        ("图谱有节点", graph_ok),
     ]
     all_pass = True
     for label, passed in checks:
@@ -450,14 +446,14 @@ def verify(c, token, ontology_id):
             all_pass = False
     print()
     print("  [SUCCESS] 全部通过！" if all_pass else "  [PARTIAL] 部分未通过")
-    return {"entities": n_e, "logic": n_l, "actions": n_a, "mappings": n_m, "neo4j": neo4j_info}
+    return {"entities": n_e, "logic": n_l, "actions": n_a, "mappings": n_m, "graph": graph_info}
 
 
 # ─── Main ─────────────────────────────────────────────────────
 def main():
     print("=" * 60)
     print("供应链 全流程 Pipeline + Ontology (v2)")
-    print("LLM: deepseek-v4  |  VLM: mimo-omni  |  Graph: Neo4j")
+    print("LLM: deepseek-v4  |  VLM: mimo-omni  |  Graph: PostgreSQL")
     print("=" * 60)
 
     with httpx.Client(base_url=BASE_URL, timeout=300) as c:
@@ -517,9 +513,9 @@ def main():
         mappings = auto_map_and_create(c, token, ontology_id)
         print(f"  [OK] 创建 {len(mappings)} 条映射")
 
-        print("\n[Step 7] Apply Mappings → Neo4j...")
-        applied = apply_mappings_to_neo4j(c, token, ontology_id, mappings)
-        print(f"  [OK] {applied} 条映射已写入 Neo4j")
+        print("\n[Step 7] Apply Mappings...")
+        applied = apply_mappings(c, token, ontology_id, mappings)
+        print(f"  [OK] {applied} 条映射已应用")
 
         print("\n[Step 8] 验证...")
         result = verify(c, token, ontology_id)
@@ -529,7 +525,7 @@ def main():
         print(f"Ontology ID:  {ontology_id}")
         print(f"Curated 数量: {len(curated_ids)}")
         print(f"Mappings:     {result['mappings']}")
-        print(f"Neo4j:        {result['neo4j']}")
+        print(f"Graph:        {result['graph']}")
         print("=" * 60)
 
 

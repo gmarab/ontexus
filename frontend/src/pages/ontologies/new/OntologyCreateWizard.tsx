@@ -45,7 +45,6 @@ const BUILD_PHASES = [
   { key: 'relation',  labelKey: 'wizard.phase_relation', icon: '🔗' },
   { key: 'logic',     labelKey: 'wizard.phase_logic',    icon: '⚖️' },
   { key: 'action',    labelKey: 'wizard.phase_action',   icon: '⚡' },
-  { key: 'neo4j',     labelKey: 'wizard.phase_neo4j',    icon: '🕸️' },
   { key: 'chroma',    labelKey: 'wizard.phase_chroma',   icon: '📊' },
   { key: 'publish',   labelKey: 'wizard.phase_publish',  icon: '🚀' },
 ]
@@ -273,8 +272,7 @@ export default function OntologyCreateWizard() {
       mark(3, 'done'); mark(4, 'running'); setCurrentPhase(4); await sleep(500)
       mark(4, 'done'); mark(5, 'running'); setCurrentPhase(5); await sleep(400)
       mark(5, 'done'); mark(6, 'running'); await sleep(300)
-      mark(6, 'done'); mark(7, 'running'); await sleep(300)
-      mark(7, 'done'); setCurrentPhase(8)
+      mark(6, 'done'); setCurrentPhase(7)
       setBuildDone(true)
     } catch (e: unknown) {
       const err = e as { message?: string; detail?: string }

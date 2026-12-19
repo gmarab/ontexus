@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 
 def mapping_apply_task(mapping_id: str, ontology_id: str):
     """
-    异步执行 Mapping 并写入 Neo4j。
+    异步执行 Mapping，写入概念、实例与关系。
     完整实现在 M3.4 增量更新中集成到触发链路。
     """
     from app.database import SessionLocal

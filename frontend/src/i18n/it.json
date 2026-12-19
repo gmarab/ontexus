@@ -1102,11 +1102,7 @@
     "empty": "Nessun dato del grafo: carica prima un file ed esegui l'estrazione LLM"
   },
   "graphV2": {
-    "query_failed": "Query non riuscita",
     "loading": "Caricamento...",
-    "neo4j_connected": "Neo4j connesso",
-    "sqlite_graph": "Grafo SQLite",
-    "neo4j_disconnected": "Neo4j non connesso",
     "nodes_count": "Nodi {{count}}",
     "edges_count": "Archi {{count}}",
     "quality_score": "Qualità del grafo {{pct}}%",
@@ -1118,13 +1114,6 @@
     "show_isolated": "Mostra {{count}} nodi isolati",
     "hide_isolated": "Nascondi {{count}} nodi isolati",
     "no_graph_data": "Nessun dato del grafo per questa ontologia",
-    "start_neo4j_hint": "Avvia il servizio Neo4j per vedere qui il grafo",
-    "mode_natural": "Linguaggio naturale",
-    "mode_natural_hint": "Fai domande in linguaggio naturale: vengono convertite automaticamente in query sul grafo",
-    "mode_cypher_hint": "Inserisci direttamente un'istruzione Cypher",
-    "ph_natural_example": "es. Quali sono i fornitori a monte e a valle di Acme Corp?",
-    "ph_cypher_example": "MATCH (n) WHERE n.ontology_id = $ontology_id RETURN n LIMIT 10",
-    "query": "Esegui query",
     "semantic_search": "Ricerca semantica"
   },
   "detailPage": {
@@ -1277,7 +1266,6 @@
     "phase_relation": "③ Inferenza relazioni",
     "phase_logic": "④ Individuazione logica",
     "phase_action": "⑤ Individuazione azioni",
-    "phase_neo4j": "⑥ Scrittura su Neo4j",
     "phase_chroma": "⑦ Scrittura su ChromaDB",
     "phase_publish": "⑧ Completata"
   },
